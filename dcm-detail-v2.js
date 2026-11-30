@@ -164,7 +164,10 @@ window.cmDetailV2=cmDetailV2;
    if(!url){canvas.innerHTML='<div class="cip-info">'+tr('Cannot load the file. Please check access.','Berkas tidak dapat dimuat. Periksa izin akses.')+'</div>';return}
    var k=kind(f,url);
    if(k==='image'){var im=document.createElement('img');im.src=url;im.alt=nm(f);canvas.replaceChildren(im)}
-   else if(k==='pdf'){var frame=document.createElement('iframe');frame.title=nm(f);frame.src=url;canvas.replaceChildren(frame)}
+   else if(k==='pdf'){var frame=document.createElement('iframe');frame.title=nm(f);var src=url;
+    /* Uploaded PDFs are data: URLs; browsers render large data: PDFs unreliably in an iframe, so show them via a blob URL. */
+    if(/^data:/i.test(url)){try{var blob=await (await fetch(url)).blob();if(serial!==token)return;src=URL.createObjectURL(new Blob([blob],{type:'application/pdf'}));}catch(e){src=url}}
+    frame.src=src;canvas.replaceChildren(frame)}
    else if(k==='cloud'){var where=window.cmCloudLinkInfo(url).label;canvas.innerHTML='<div class="cip-info"><b>'+html(tr('File stored in ','Berkas tersimpan di ')+where)+'</b><br>'+html(tr(where+' does not allow its files to be shown inside other applications. Use “Open in '+where+'” to view it, or “Download” to save the file.',where+' tidak mengizinkan berkasnya ditampilkan di dalam aplikasi lain. Gunakan “Buka di '+where+'” untuk melihat, atau “Unduh” untuk menyimpan berkas.'))+'</div>'}
    else canvas.innerHTML='<div class="cip-info">'+tr('This file format cannot be previewed directly. Open the source or download it below.','Format berkas ini belum mendukung pratinjau langsung. Buka sumber atau unduh melalui tombol di bawah.')+'</div>';
    if(safe(url)){source.hidden=false;source.textContent=k==='cloud'?tr('Open in ','Buka di ')+window.cmCloudLinkInfo(url).label:tr('Open original','Buka sumber');source.onclick=()=>window.open(url,'_blank','noopener,noreferrer')}

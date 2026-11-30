@@ -13330,11 +13330,19 @@ function renderActivityFileList(raw) {
 function activityFileEditorHtml(field,raw){
   return `<input type="hidden" name="${field}" id="${field}Hidden" value="${escapeHtml(raw||'[]')}"><div class="activity-file-editor" data-file-editor="${field}"></div>`;
 }
-async function uploadGenericActivityFile(file,ownerId){
+/* Undangan boleh sampai 1 MB. Firestore membatasi 1 MiB per dokumen, jadi dataUrl yang panjang
+   dipecah: dokumen utama menyimpan bagian pertama + partCount, sisanya di dokumen `${refId}_p1`, `_p2`, … */
+const CM_FILE_MAX_BYTES=600000,CM_INVITATION_MAX_BYTES=1048576,CM_FILE_PART_CHARS=800000;
+async function uploadGenericActivityFile(file,ownerId,maxBytes=CM_FILE_MAX_BYTES){
   if(!isLoggedIn()||!window.fbDb)throw new Error('Not signed in');
-  if(file.size>600000)throw new Error('File too large');
+  if(file.size>maxBytes)throw new Error('File too large');
   const dataUrl=await readFileAsDataURL(file),refId=uid('FILE');
-  await window.fbSetDoc(window.fbDoc(window.fbDb,'dashboardImages',refId),{dataUrl,name:file.name,mime:file.type||'application/octet-stream',activityId:ownerId,createdAt:new Date().toISOString()});
+  const base={name:file.name,mime:file.type||'application/octet-stream',activityId:ownerId,createdAt:new Date().toISOString()};
+  const parts=[];for(let i=0;i<dataUrl.length;i+=CM_FILE_PART_CHARS)parts.push(dataUrl.slice(i,i+CM_FILE_PART_CHARS));
+  if(parts.length>1){
+    for(let i=1;i<parts.length;i++)await window.fbSetDoc(window.fbDoc(window.fbDb,'dashboardImages',`${refId}_p${i}`),{...base,dataUrl:parts[i],partOf:refId,partIndex:i});
+    await window.fbSetDoc(window.fbDoc(window.fbDb,'dashboardImages',refId),{...base,dataUrl:parts[0],partCount:parts.length});
+  }else await window.fbSetDoc(window.fbDoc(window.fbDb,'dashboardImages',refId),{...base,dataUrl});
   _docImageCache.set(refId,dataUrl);return {refId,name:file.name,mime:file.type||'application/octet-stream'};
 }
 async function hydrateGenericActivityFiles(container){
@@ -13719,7 +13727,17 @@ async function fetchDocImageDataUrl(refId) {
       const ref = window.fbDoc(window.fbDb, 'dashboardImages', refId);
       const snap = await window.fbGetDoc(ref);
       if (!(snap && snap.exists())) { _docImageLastError = 'Berkas tidak ditemukan di server (kemungkinan sudah dihapus).'; return null; }
-      const url = snap.data().dataUrl || null;
+      const data = snap.data() || {};
+      let url = data.dataUrl || null;
+      const partCount = Number(data.partCount || 0);
+      if (url && partCount > 1) {
+        const rest = await Promise.all(Array.from({ length: partCount - 1 }, async (_, k) => {
+          const ps = await window.fbGetDoc(window.fbDoc(window.fbDb, 'dashboardImages', `${refId}_p${k + 1}`));
+          if (!(ps && ps.exists()) || !ps.data().dataUrl) throw new Error('Bagian berkas tidak lengkap di server.');
+          return ps.data().dataUrl;
+        }));
+        url += rest.join('');
+      }
       if (url) _docImageCache.set(refId, url);
       return url;
     } catch (e) {
@@ -14035,7 +14053,7 @@ function cmUndReview(file,text){
   let map=cmUndMapping(),res=cmUndParse(text,map,file?.name),showMap=false,showText=false;
   const ov=cmPicOverlay('cmUndReview');ov.classList.add('und-overlay');
   const units=Array.from(new Set((state.unitList||[]).map(u=>u.name).filter(Boolean)));
-  const canAttach=file.size<=600000;
+  const canAttach=file.size<=CM_INVITATION_MAX_BYTES;
   const L=f=>uiText(f.en,f.id);
   const editing=!!state.editingId,form=document.getElementById('agendaForm'),fv=n=>String(form?.querySelector(`[name="${n}"]`)?.value||'').trim();
   const curUnit=(()=>{const sel=document.getElementById('unitPemohonSelect');if(!sel)return '';if(sel.value==='__ADD_NEW__')return String(document.getElementById('unitPemohonNewInput')?.value||'').trim();return sel.value||'';})();
@@ -14059,7 +14077,7 @@ function cmUndReview(file,text){
         ${row('unitPemohon',`<select data-v="unitPemohon"><option value="">${uiText('— choose —','— pilih —')}</option>${units.map(u=>`<option value="${escapeHtml(u)}" ${unitMatch===u?'selected':''}>${escapeHtml(u)}</option>`).join('')}${unitVal&&!unitMatch?`<option value="${escapeHtml(unitVal)}" selected>${escapeHtml(unitVal)} (${uiText('new','baru')})</option>`:''}</select>`,!!r.unitPemohon)}
         ${row('pesertaTarget',`<textarea rows="2" data-v="pesertaTarget">${escapeHtml(r.pesertaTarget?.value||'')}</textarea>`,!!r.pesertaTarget)}
         ${row('undangan',`<input type="text" data-v="undangan" value="${escapeHtml(r.undangan?.value||'')}">`,!!r.undangan)}
-        <div class="und-row"><label class="und-check"><input type="checkbox" data-attach ${canAttach?'checked':'disabled'}></label><div class="und-field"><b>${uiText('Attach invitation file','Lampirkan file undangan')}</b><small class="und-src">${canAttach?uiText('to the Invitation field','ke kolom Undangan'):uiText('file > 600 KB — use a link instead','file > 600 KB — gunakan link')}</small></div><div class="und-val"><small class="und-file">${escapeHtml(file.name)} · ${Math.round(file.size/1024)} KB</small>${editing&&prevFiles&&canAttach?`<small class="und-prev">${uiText(`Previous files (${prevFiles}) remain in history.`,`File sebelumnya (${prevFiles}) tetap tersimpan sebagai riwayat.`)}</small>`:''}</div></div>
+        <div class="und-row"><label class="und-check"><input type="checkbox" data-attach ${canAttach?'checked':'disabled'}></label><div class="und-field"><b>${uiText('Attach invitation file','Lampirkan file undangan')}</b><small class="und-src">${canAttach?uiText('to the Invitation field','ke kolom Undangan'):uiText('file > 1 MB — use a link instead','file > 1 MB — gunakan link')}</small></div><div class="und-val"><small class="und-file">${escapeHtml(file.name)} · ${Math.round(file.size/1024)} KB</small>${editing&&prevFiles&&canAttach?`<small class="und-prev">${uiText(`Previous files (${prevFiles}) remain in history.`,`File sebelumnya (${prevFiles}) tetap tersimpan sebagai riwayat.`)}</small>`:''}</div></div>
         <details class="und-more" ${showMap?'open':''} data-mapbox><summary>⚙ ${uiText('Mapping rules (letter label → form field)','Atur pemetaan (label di surat → kolom form)')}</summary>
           <p class="und-hint">${uiText('Comma-separated labels as written in the letter, checked in order. Saved for future imports.','Tulis label persis seperti di surat, pisahkan dengan koma; dicek berurutan. Tersimpan untuk import berikutnya.')}</p>
           ${map.map(f=>`<div class="und-maprow"><b>${escapeHtml(L(f))}</b><span>←</span><input type="text" data-map="${f.key}" value="${escapeHtml(f.labels.join(', '))}"></div>`).join('')}
@@ -14090,7 +14108,7 @@ function cmUndReview(file,text){
         undangan:used('undangan')?val('undangan'):null
       },ov.querySelector('[data-attach]')?.checked?file:null,{replaceFile:false});
       ov.remove();
-      if(!canAttach)toast(uiText('Fields were filled, but the PDF/Word file was NOT attached because it exceeds 600 KB. Add a SharePoint/Drive link before saving.','Isian sudah terisi, tetapi PDF/Word BELUM terlampir karena lebih dari 600 KB. Tambahkan tautan SharePoint/Drive sebelum menyimpan.'),'error');
+      if(!canAttach)toast(uiText('Fields were filled, but the PDF/Word file was NOT attached because it exceeds 1 MB. Add a SharePoint/Drive link before saving.','Isian sudah terisi, tetapi PDF/Word BELUM terlampir karena lebih dari 1 MB. Tambahkan tautan SharePoint/Drive sebelum menyimpan.'),'error');
       else toast(editing?uiText(`${n} fields updated from the invitation. Click Save to keep the changes.`,`${n} kolom diperbarui dari undangan. Klik Simpan untuk menyimpan perubahan.`):uiText(`${n} fields filled from the invitation. Please complete the rest.`,`${n} kolom terisi dari undangan. Silakan lengkapi sisanya.`),'success');};
     cnt();syncMode();
   };
@@ -14332,14 +14350,14 @@ function cmAfVersionedEditor(host,field,hidden,ownerId){
             const fileNo=(String(file.name||'').replace(/[_\s]+/g,'/').match(new RegExp(CM_UND_NO_RE.source,'i'))||[])[0]||'';
             const currentNo=String(nomorInput?.value||'').trim(),resolvedNo=fileNo||currentNo;
             if(rows.some(x=>x.name===file.name&&String(x.nomor||'').trim()===resolvedNo)){toast(U('Version already attached.','Versi ini sudah dilampirkan.'),'info');continue;}
-            const up=await uploadGenericActivityFile(file,ownerId);
+            const up=await uploadGenericActivityFile(file,ownerId,CM_INVITATION_MAX_BYTES);
             if(fileNo&&nomorInput&&fileNo!==currentNo){nomorInput.value=fileNo;nomorInput.dispatchEvent(new Event('input',{bubbles:true}));nomorInput.dispatchEvent(new Event('change',{bubbles:true}));}
             rows.push({...up,...meta(),nomor:resolvedNo,size:file.size});
             sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));
             toast(U('File uploaded; save the activity to finalize.','File terunggah; simpan aktivitas untuk menyelesaikan.'),'success');
           }catch(err){
             cmAfUploadFailures.push(file.name);console.error('Invitation upload failed',err);
-            toast(err.message==='File too large'?U('File exceeds 600 KB. Use a SharePoint/Drive link.','File melebihi 600 KB. Gunakan tautan SharePoint/Drive.'):U('File upload failed; no revision was saved.','Unggah file gagal; revisi belum tersimpan.'),'error');
+            toast(err.message==='File too large'?U('File exceeds 1 MB. Use a SharePoint/Drive link.','File melebihi 1 MB. Gunakan tautan SharePoint/Drive.'):U('File upload failed; no revision was saved.','Unggah file gagal; revisi belum tersimpan.'),'error');
           }
         }
         const k=slot?.querySelector('[data-af-ket]');if(k)k.value='';
@@ -15256,6 +15274,9 @@ async function uploadDocToFirestore(file, ownerId) {
 async function deleteDocImage(refId) {
   if (!refId || !isLoggedIn() || !window.fbDb || !window.fbDeleteDoc) return;
   const ref = window.fbDoc(window.fbDb, 'dashboardImages', refId);
+  let partCount = 0;
+  try { const snap = await window.fbGetDoc(ref); partCount = Number((snap && snap.exists() && snap.data().partCount) || 0); } catch (e) {}
+  for (let i = 1; i < partCount; i++) { try { await window.fbDeleteDoc(window.fbDoc(window.fbDb, 'dashboardImages', `${refId}_p${i}`)); } catch (e) { console.warn('Delete file part failed', e); } }
   await window.fbDeleteDoc(ref);
 }
 
@@ -21324,7 +21345,7 @@ waitForFirebaseAuthReady().then(cmTaskLoad);
 (function(){const nav=document.getElementById('tabNav');if(!nav)return;const show=()=>{if(window.innerWidth>640)return;const a=nav.querySelector('.tab-btn.active');if(a){const l=nav.scrollLeft+(a.getBoundingClientRect().left-nav.getBoundingClientRect().left)-(nav.clientWidth-a.offsetWidth)/2;nav.scrollTo({left:Math.max(0,l),behavior:'smooth'});}};nav.addEventListener('click',e=>{if(e.target.closest('.tab-btn'))setTimeout(show,60);});window.addEventListener('load',()=>setTimeout(show,400));})();
 </script>
 <script src="dcm-guide-header.js?v=261124-43"></script>
-<script src="dcm-detail-v2.js?v=261130-01"></script>
+<script src="dcm-detail-v2.js?v=261130-02"></script>
 <script src="dcm-info-icon.js?v=261124-01"></script>
 <link rel="stylesheet" href="dcm-iku-ipr.css?v=261126-01"><script src="dcm-iku-ipr.js?v=261126-01"></script>
 <script src="dcm-pusmantap-bridge.js?v=20261115-53"></script>
