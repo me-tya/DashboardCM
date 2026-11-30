@@ -10,13 +10,18 @@
 #appMain > .tabs-row #tabNav > .tab-btn > span:not(.count-badge){font-size:13px!important}
 #appMain > .tabs-row #tabNav > .tab-btn > .count-badge{line-height:15px!important;padding:0 6px!important}
 
-/* Sub menu Agenda (Daftar Aktivitas, Kalender, Workboard, Matriks, Referensi) */
-#dcm-activity-view-tabs{padding:3px 5px!important;margin-bottom:6px!important;min-height:0!important}
-#dcm-activity-view-tabs .dcm-activity-view-btn{height:32px!important;min-height:32px!important;padding:0 9px!important}
+/* Sub menu Agenda (Daftar Aktivitas, Kalender, Workboard, Matriks, Referensi)
+   DCM-77: selektor lebih spesifik agar mengalahkan tinggi tetap 54/44 px di dcm-priority-spacing-45.css */
+#appMain #dcm-activity-view-tabs{height:auto!important;min-height:0!important;padding:2px 5px!important;margin-bottom:6px!important}
+#appMain #dcm-activity-view-tabs > button.dcm-activity-view-btn{height:30px!important;min-height:30px!important;padding:0 9px!important}
 
 /* Sub menu CRA & Prioritas */
-#appMain .cm-survey-subtabs{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
-#appMain .cm-survey-subtabs .cm-survey-subtab{height:32px!important;min-height:32px!important;padding-top:0!important;padding-bottom:0!important}
+#appMain #tab-survey .cm-survey-subtabs,
+#appMain #tab-priority .cm-survey-subtabs.prio-subtabs,
+#appMain #tab-priority .prio-page > .cm-survey-subtabs.prio-subtabs{height:auto!important;min-height:0!important;padding:2px 5px!important}
+#appMain #tab-survey .cm-survey-subtabs > .cm-survey-subtab,
+#appMain #tab-priority .cm-survey-subtabs.prio-subtabs > .cm-survey-subtab,
+#appMain #tab-priority .prio-page > .cm-survey-subtabs.prio-subtabs > .cm-survey-subtab{height:30px!important;min-height:30px!important;padding-top:0!important;padding-bottom:0!important}
 
 /* Baris pencarian + tombol Filter */
 #contextFilterBar{padding:4px 8px!important;margin-bottom:6px!important}
