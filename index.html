@@ -9487,8 +9487,26 @@ function cmInvitationBadge(a){
   const label=`${icon}<span>${escapeHtml(info.text)}</span>${has?dl:''}`;
   return has?`<button type="button" class="${cls}" data-inv-id="${escapeHtml(a.id)}" title="${escapeHtml(tip)}" onclick="event.preventDefault();event.stopPropagation();cmInvitationOpen(this.dataset.invId,this)">${label}</button>`:`<span class="${cls}" title="${escapeHtml(tip)}">${label}</span>`;
 }
+/* Cloud links (SharePoint/OneDrive/Google Drive) open a viewer page, not the file.
+   cmCloudLinkInfo identifies them; cmLinkDownloadUrl turns them into a direct-download URL. */
+function cmCloudLinkInfo(u){
+  try{const h=new URL(String(u||'')).hostname.toLowerCase();
+    if(/(^|\.)sharepoint\.com$/.test(h)||/(^|\.)onedrive\.live\.com$/.test(h)||h==='1drv.ms')return {kind:'sharepoint',label:'SharePoint'};
+    if(h==='drive.google.com'||h==='docs.google.com')return {kind:'gdrive',label:'Google Drive'};
+  }catch(e){}
+  return null;
+}
+function cmLinkDownloadUrl(u){
+  const raw=String(u||'');
+  try{const x=new URL(raw),h=x.hostname.toLowerCase();
+    if(/(^|\.)sharepoint\.com$/.test(h)){x.searchParams.delete('web');x.searchParams.set('download','1');return x.toString();}
+    if(h==='drive.google.com'){const m=x.pathname.match(/\/file\/d\/([^/]+)/);const id=m?m[1]:x.searchParams.get('id');if(id)return 'https://drive.google.com/uc?export=download&id='+encodeURIComponent(id);}
+  }catch(e){}
+  return raw;
+}
+window.cmCloudLinkInfo=cmCloudLinkInfo;window.cmLinkDownloadUrl=cmLinkDownloadUrl;
 async function cmInvitationFetch(f){
-  if(f.url){const a=document.createElement('a');a.href=f.url;a.target='_blank';a.rel='noopener';if(/^data:/i.test(f.url))a.download=f.name||'Undangan';document.body.appendChild(a);a.click();a.remove();return;}
+  if(f.url){const isData=/^data:/i.test(f.url);const a=document.createElement('a');a.href=isData?f.url:cmLinkDownloadUrl(f.url);a.target='_blank';a.rel='noopener';if(isData)a.download=f.name||'Undangan';document.body.appendChild(a);a.click();a.remove();return;}
   toast(uiText('Preparing download…','Menyiapkan unduhan…'),'info');
   const url=await fetchDocImageDataUrl(f.refId);if(!url){toast(uiText('The invitation file could not be loaded.','File undangan tidak dapat dimuat.'),'error');return;}
   const a=document.createElement('a');a.href=url;a.download=f.name||'Undangan';document.body.appendChild(a);a.click();a.remove();
@@ -21304,7 +21322,7 @@ waitForFirebaseAuthReady().then(cmTaskLoad);
 (function(){const nav=document.getElementById('tabNav');if(!nav)return;const show=()=>{if(window.innerWidth>640)return;const a=nav.querySelector('.tab-btn.active');if(a){const l=nav.scrollLeft+(a.getBoundingClientRect().left-nav.getBoundingClientRect().left)-(nav.clientWidth-a.offsetWidth)/2;nav.scrollTo({left:Math.max(0,l),behavior:'smooth'});}};nav.addEventListener('click',e=>{if(e.target.closest('.tab-btn'))setTimeout(show,60);});window.addEventListener('load',()=>setTimeout(show,400));})();
 </script>
 <script src="dcm-guide-header.js?v=261124-43"></script>
-<script src="dcm-detail-v2.js?v=261124-06"></script>
+<script src="dcm-detail-v2.js?v=261130-01"></script>
 <script src="dcm-info-icon.js?v=261124-01"></script>
 <link rel="stylesheet" href="dcm-iku-ipr.css?v=261126-01"><script src="dcm-iku-ipr.js?v=261126-01"></script>
 <script src="dcm-pusmantap-bridge.js?v=20261115-53"></script>

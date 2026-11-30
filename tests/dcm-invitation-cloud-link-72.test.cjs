@@ -1,0 +1,25 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync('index.html','utf8');
+const s=html.indexOf('function cmCloudLinkInfo('),e=html.indexOf('async function cmInvitationFetch(',s);
+assert(s>=0&&e>s,'cloud link helpers must exist before cmInvitationFetch');
+const ctx={window:{},URL,encodeURIComponent};vm.createContext(ctx);vm.runInContext(html.slice(s,e),ctx);
+const sp='https://kemenkeu.sharepoint.com/:b:/r/sites/x/Shared%20Documents/Undangan.pdf?d=abc&csf=1&web=1&e=XyZ';
+assert.equal(ctx.cmCloudLinkInfo(sp).kind,'sharepoint');
+const dl=new URL(ctx.cmLinkDownloadUrl(sp));
+assert.equal(dl.searchParams.get('download'),'1');assert.equal(dl.searchParams.get('web'),null);assert.equal(dl.searchParams.get('d'),'abc');
+assert.equal(ctx.cmLinkDownloadUrl('https://drive.google.com/file/d/FILEID123/view?usp=sharing'),'https://drive.google.com/uc?export=download&id=FILEID123');
+assert.equal(ctx.cmLinkDownloadUrl('https://example.org/a.pdf'),'https://example.org/a.pdf');
+assert.equal(ctx.cmCloudLinkInfo('https://example.org/a.pdf'),null);
+// preview kind detection in dcm-detail-v2.js
+const js=fs.readFileSync('dcm-detail-v2.js','utf8');
+const ks=js.indexOf(' function kind(f,u){'),ke=js.indexOf(' async function choose(',ks);
+assert(ks>=0&&ke>ks,'kind() must exist');
+const k={window:{cmCloudLinkInfo:ctx.cmCloudLinkInfo},URL};vm.createContext(k);
+vm.runInContext('var nm=f=>String(f.name||"Undangan");'+js.slice(ks,ke),k);
+assert.equal(k.kind({name:'Undangan - BaTii.pdf'},sp),'cloud');
+assert.equal(k.kind({name:'Undangan.pdf'},'https://example.org/files/undangan.pdf'),'pdf');
+assert.equal(k.kind({name:'Undangan.pdf'},'https://example.org/dl?id=9'),'pdf');
+assert.equal(k.kind({name:'x',mime:'application/pdf'},'data:application/pdf;base64,AAA'),'pdf');
+assert.equal(k.kind({name:'foto.JPG'},'data:image/jpeg;base64,AAA'),'image');
+assert.equal(k.kind({name:'Undangan.docx'},'https://example.org/u.docx'),'other');
+console.log('dcm-invitation-cloud-link-72: ok');

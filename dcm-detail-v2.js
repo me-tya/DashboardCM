@@ -142,7 +142,15 @@ window.cmDetailV2=cmDetailV2;
  document.head.appendChild(style);
  function close(){document.getElementById(KEY)?.remove();token++;document.removeEventListener('keydown',esc,true)}
  function esc(e){if(e.key==='Escape'){e.preventDefault();close()}}
- function kind(f,u){var z=(nm(f)+' '+String(f.mime||'')+' '+String(u).slice(0,50)).toLowerCase();return /application\/pdf|\.pdf(?:\?|$)/.test(z)?'pdf':/image\/(?:png|jpe?g|webp|gif|bmp)|\.(?:png|jpe?g|webp|gif|bmp)(?:\?|$)/.test(z)?'image':'other'}
+ /* Check name, mime and URL separately; the old combined string never ended in ".pdf", so linked PDFs were never detected. */
+ function kind(f,u){
+  var n=nm(f).toLowerCase().trim(),m=String(f.mime||'').toLowerCase(),s=String(u||''),p='';
+  if(!/^data:/i.test(s)&&typeof window.cmCloudLinkInfo==='function'&&window.cmCloudLinkInfo(s))return 'cloud';
+  try{p=/^data:/i.test(s)?'':new URL(s).pathname.toLowerCase()}catch(e){}
+  if(/pdf/.test(m)||/^data:application\/pdf/i.test(s)||/\.pdf$/.test(n)||/\.pdf$/.test(p))return 'pdf';
+  if(/^image\//.test(m)||/^data:image\//i.test(s)||/\.(?:png|jpe?g|webp|gif|bmp)$/.test(n)||/\.(?:png|jpe?g|webp|gif|bmp)$/.test(p))return 'image';
+  return 'other';
+ }
  async function choose(i){
   var f=files[i],box=document.getElementById(KEY);if(!box||!f)return;
   active=f;var serial=++token,canvas=box.querySelector('.cip-canvas'),source=box.querySelector('[data-cip-source]');
@@ -157,8 +165,9 @@ window.cmDetailV2=cmDetailV2;
    var k=kind(f,url);
    if(k==='image'){var im=document.createElement('img');im.src=url;im.alt=nm(f);canvas.replaceChildren(im)}
    else if(k==='pdf'){var frame=document.createElement('iframe');frame.title=nm(f);frame.src=url;canvas.replaceChildren(frame)}
+   else if(k==='cloud'){var where=window.cmCloudLinkInfo(url).label;canvas.innerHTML='<div class="cip-info"><b>'+html(tr('File stored in ','Berkas tersimpan di ')+where)+'</b><br>'+html(tr(where+' does not allow its files to be shown inside other applications. Use “Open in '+where+'” to view it, or “Download” to save the file.',where+' tidak mengizinkan berkasnya ditampilkan di dalam aplikasi lain. Gunakan “Buka di '+where+'” untuk melihat, atau “Unduh” untuk menyimpan berkas.'))+'</div>'}
    else canvas.innerHTML='<div class="cip-info">'+tr('This file format cannot be previewed directly. Open the source or download it below.','Format berkas ini belum mendukung pratinjau langsung. Buka sumber atau unduh melalui tombol di bawah.')+'</div>';
-   if(safe(url)){source.hidden=false;source.onclick=()=>window.open(url,'_blank','noopener,noreferrer')}
+   if(safe(url)){source.hidden=false;source.textContent=k==='cloud'?tr('Open in ','Buka di ')+window.cmCloudLinkInfo(url).label:tr('Open original','Buka sumber');source.onclick=()=>window.open(url,'_blank','noopener,noreferrer')}
   }catch(err){if(serial===token)canvas.innerHTML='<div class="cip-info">'+html(err.message||'Pratinjau tidak tersedia')+'</div>'}
  }
  function show(id){
