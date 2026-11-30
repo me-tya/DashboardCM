@@ -13943,7 +13943,9 @@ function cmUndParse(text,map,fileName){
   const lines=raw.split('\n').map(l=>l.replace(/[ \t]+$/,'').replace(/^\s+/,'')).filter((l,i,a)=>l||(a[i-1]||''));
   const allLabels=[...new Set([...map.flatMap(f=>f.labels),'Nomor','Sifat','Lampiran','Hal','Perihal','Yth','Dari','Tanggal','Tembusan','Kepada','Agenda','Acara','Narahubung','Contact person','Keterangan','Catatan'])];
   const anyLabelRe=new RegExp(`^(?:[a-z0-9]{1,2}[.)]\\s*)?(?:${allLabels.map(cmUndLabelRe).join('|')})\\s*(?:[:：]|\\t|$)`,'i');
-  const stopRe=/^(yth\.?\s|yth\.?$|kepada\s*(?:yth)?|dengan hormat|sehubungan|dalam rangka|bersama ini|menindaklanjuti|demikian|atas perhatian|tembusan|hormat kami|a\.?n\.?\s|plh\.?|plt\.?)/i;
+  const stopRe=/^(yth\.?\s|yth\.?$|kepada\s*(?:yth)?|dengan hormat|sehubungan|dalam rangka|bersama ini|menindaklanjuti|demikian|atas perhatian|tembusan|hormat kami|a\.?n\.?\s|plh\.?|plt\.?|segala\s+biaya|biaya\s+(?:yang\s+timbul|kegiatan|penyelenggaraan|perjalanan)|untuk\s+kelancaran|narahubung|contact\s+person|(?:di)?mohon\s|diharapkan|kami\s+harapkan)/i;
+  /* Kalimat isi surat yang sering menempel setelah alamat "Tempat" (mis. "Segala biaya yang timbul ... dibebankan pada") bukan bagian lokasi. */
+  const cmUndLocTailRe=/\s*\b(?:segala\s+biaya|biaya\s+yang\s+timbul|biaya\s+(?:kegiatan|penyelenggaraan|perjalanan)\s|untuk\s+kelancaran|narahubung|contact\s+person|demikian|atas\s+perhatian|dengan\s+hormat|(?:di)?mohon\s|diharapkan|kami\s+harapkan)[\s\S]*$/i;
   const res={};
   const find=(labels,maxLines)=>{
     for(const lab of labels){
@@ -13985,7 +13987,7 @@ function cmUndParse(text,map,fileName){
      (mis. footer TTE/verifikasi satu.kemenkeu.go.id) bukan tautan rapat dan tidak boleh membuat metode jadi Hybrid/Online. */
   let link='';if(lk){link=cmUndLinks(lk.value.join(' '))[0]||'';}if(!link)link=links[0]||'';
   let tpx=tp;if(!tpx){const mm=/\b(?:bertempat\s+di|tempat\s+di|di\s+ruang)\s+([^.\n]{3,120})/i.exec(raw.replace(/\n/g,' '));if(mm)tpx={value:[(/^di\s+ruang/i.test(mm[0])?'Ruang ':'')+mm[1].trim()],src:uiText('letter body','isi surat')};}
-  const tp2=tpx;if(tp2){const tp=tp2;let loc=tp.value.join(' ').replace(/\s+/g,' ').trim();cmUndLinks(loc).forEach(u=>{loc=loc.replace(u,'').trim();});loc=loc.replace(/[(\[]\s*[)\]]/g,'').replace(/[,;:\-–]+\s*$/,'').trim();
+  const tp2=tpx;if(tp2){const tp=tp2;let loc=tp.value.join(' ').replace(/\s+/g,' ').trim();cmUndLinks(loc).forEach(u=>{loc=loc.replace(u,'').trim();});loc=loc.replace(cmUndLocTailRe,'').trim();loc=loc.replace(/[(\[]\s*[)\]]/g,'').replace(/[,;:\-–]+\s*$/,'').trim();
     // Rule: "Tempat" in the letter always maps to Lokasi Rapat (only an embedded URL is moved to Link Rapat)
     if(!loc)loc=tp.value.join(' ').replace(/\s+/g,' ').trim();
     if(loc)res.tempat={value:loc,src:tp.src};}
