@@ -1,0 +1,34 @@
+/*
+ * Dashboard CM 261130-DCM-76
+ * Menu utama, sub menu, dan baris pencarian dibuat lebih tipis.
+ * Hanya tinggi/padding yang berubah; warna, ikon, dan susunan tetap.
+ */
+#appMain > .tabs-row{margin-bottom:8px!important}
+#appMain > .tabs-row #tabNav.tabs{padding:3px!important;gap:3px!important}
+#appMain > .tabs-row #tabNav > .tab-btn{height:34px!important;min-height:34px!important;gap:7px!important}
+#appMain > .tabs-row #tabNav > .tab-btn > .tab-icon{width:16px!important;height:16px!important;flex:0 0 16px!important}
+#appMain > .tabs-row #tabNav > .tab-btn > span:not(.count-badge){font-size:13px!important}
+#appMain > .tabs-row #tabNav > .tab-btn > .count-badge{line-height:15px!important;padding:0 6px!important}
+
+/* Sub menu Agenda (Daftar Aktivitas, Kalender, Workboard, Matriks, Referensi) */
+#dcm-activity-view-tabs{padding:3px 5px!important;margin-bottom:6px!important;min-height:0!important}
+#dcm-activity-view-tabs .dcm-activity-view-btn{height:32px!important;min-height:32px!important;padding:0 9px!important}
+
+/* Sub menu CRA & Prioritas */
+#appMain .cm-survey-subtabs{padding-top:3px!important;padding-bottom:3px!important;min-height:0!important}
+#appMain .cm-survey-subtabs .cm-survey-subtab{height:32px!important;min-height:32px!important;padding-top:0!important;padding-bottom:0!important}
+
+/* Baris pencarian + tombol Filter */
+#contextFilterBar{padding:4px 8px!important;margin-bottom:6px!important}
+#contextFilterBar > .filter-bar-row1{min-height:0!important}
+#contextFilterBar > .filter-bar-row1 > .search-wrap,
+#contextFilterBar #searchInput{height:34px!important;min-height:34px!important}
+#contextFilterBar > .filter-bar-row1 > #btnFilterToggle{height:34px!important;min-height:34px!important}
+
+/* Pita "Agenda Hari Ini" (tertutup) + judul tabel Daftar Aktivitas */
+#todayAgendaModule{margin-bottom:8px!important}
+#todayCollapsedLine{padding-top:6px!important;padding-bottom:6px!important}
+#todayAgendaModule.collapsed #todayAgendaCollapse{top:4px!important;width:24px!important;height:24px!important;min-height:24px!important}
+.cm-tbl-head{padding:7px 14px 6px!important}
+.cm-tbl-head .cm-addg button,.cm-tbl-head .cm-iku-export{height:30px!important;min-height:30px!important}
+.cm-tbl-head + .wbs-summary{padding:0 16px!important;margin:4px 0 6px!important}
