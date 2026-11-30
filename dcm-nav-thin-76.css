@@ -28,6 +28,8 @@
 #contextFilterBar > .filter-bar-row1{min-height:0!important}
 #contextFilterBar > .filter-bar-row1 > .search-wrap,
 #contextFilterBar #searchInput{height:34px!important;min-height:34px!important}
+/* DCM-78: kalahkan tinggi 42 px di dcm-mt-doc-tools.css agar kotak cari = tombol Filter */
+#contextFilterBar .filter-bar-row1 .search-wrap #searchInput{height:34px!important;min-height:34px!important}
 #contextFilterBar > .filter-bar-row1 > #btnFilterToggle{height:34px!important;min-height:34px!important}
 
 /* Pita "Agenda Hari Ini" (tertutup) + judul tabel Daftar Aktivitas */
