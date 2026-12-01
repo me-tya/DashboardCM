@@ -21,7 +21,7 @@ function cmDetailV2(a,id){
       const att=allowed?`href="${E(url)}" target="_blank" rel="noopener noreferrer"`:ref?`href="#" data-generic-ref="${E(ref)}" data-name="${E(x.name||'file')}" data-mime="${E(x.mime||'application/octet-stream')}"`:'';
       const number=E(x.nomor||x.name||num||U('Open file','Buka berkas'));
       const action=att?`<a class="cd-doc-act" ${att} title="${U('Open or download','Buka atau unduh')}" aria-label="${U('Open or download','Buka atau unduh')}">${allowed?'↗':'↓'}</a>`:'';
-      return `<div class="cd-doc-row"><span class="cd-doc-dot ${i===0?'current':''}"></span><span class="cd-doc-type ${type.toLowerCase()}">${type}</span><div class="cd-doc-main">${att?`<a class="cd-doc-link" ${att}>${number}</a>`:`<b>${number}</b>`}<small>v${rows.length-i}${i===0?' · '+U('Latest','Terbaru'):''}</small></div><span class="cd-doc-desc">${E(descr||'—')}</span><span class="cd-doc-date">${dt}</span><div class="cd-doc-actions">${action}</div></div>`;
+      return `<div class="cd-doc-row"><span class="cd-doc-dot ${i===0?'current':''}"></span><span class="cd-doc-type ${type.toLowerCase()}">${type}</span><div class="cd-doc-main">${att?`<a class="cd-doc-link" ${window.cmLetterPreviewAttrs({...x,url,nomor:x.nomor||num||x.name},key)}>${number}</a>`:`<b>${number}</b>`}<small>v${rows.length-i}${i===0?' · '+U('Latest','Terbaru'):''}</small></div><span class="cd-doc-desc">${E(descr||'—')}</span><span class="cd-doc-date">${dt}</span><div class="cd-doc-actions">${action}</div></div>`;
     };
     return `<div class="cd-doc-group"><div class="cd-doc-group-title"><b>${E(label)}</b><small>${rows.length} ${U('versions','versi')}</small></div>${one(rows[0],0)}${rows.length>1?`<details class="cd-doc-history"><summary>${U('Previous versions','Versi sebelumnya')} (${rows.length-1})</summary>${rows.slice(1).map((x,i)=>one(x,i+1)).join('')}</details>`:''}</div>`;
   };
@@ -196,4 +196,105 @@ window.cmDetailV2=cmDetailV2;
     .replace(/<svg class="inv-dl"[\s\S]*?<\/svg>/,'<svg class="inv-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>');
   }
  }
+})();
+
+/* Shared letter preview — 261201: number click never downloads automatically. */
+(function previewInstall(){
+ const U=(en,id)=>uiText(en,id);
+ const safe=s=>{s=String(s||'').trim();if(/^www\./i.test(s))s='https://'+s;return /^https?:\/\//i.test(s)?s:'';};
+ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ window.cmLetterPreviewAttrs=(f,key)=>'href="#" data-cm-letter-preview="'+esc(JSON.stringify({refId:f.refId||'',url:f.url||'',mime:f.mime||'',name:f.name||f.nomor||'',nomor:f.nomor||'',key}))+'" title="'+esc(U('Preview letter','Pratinjau surat'))+'"';
+ window.cmLetterDetailHtml=(a,key)=>{
+   const rows=parseActivityFiles(a[key+'Files']).slice().reverse(), legacy=String(a[key+'Url']||'').trim(),number=String(a[key]||'').trim();
+   const legacyUrl=safe(legacy)||(!rows.length?safe(number):'');
+   if(legacyUrl&&!rows.some(x=>safe(x.url)===legacyUrl))rows.push({url:legacyUrl,nomor:safe(number)?'':number,name:typeof fileNameFromUrl==='function'?fileNameFromUrl(legacyUrl):legacyUrl,ket:U('Earlier data','Data lama')});
+   if(!rows.length)return esc(number||'-');
+   return '<div class="activity-file-list">'+rows.map((f,i)=>{
+     const label=f.nomor||(!safe(number)&&number&&!/^[-–—]$/.test(number)?number:'')||f.name||U('Open letter','Buka surat');
+     const item={...f,nomor:label};
+     const meta=[rows.length>1?'v'+(rows.length-i)+(i===0?' · '+U('Latest','Terbaru'):''):'',f.ket,f.at?String(f.at).slice(0,10):''].filter(Boolean).join(' · ');
+     return '<div><a class="doc-download-link" '+window.cmLetterPreviewAttrs(item,key)+'>'+esc(label)+'</a>'+(meta?' <small class="afv-meta">'+esc(meta)+'</small>':'')+'</div>';
+   }).join('')+'</div>';
+ };
+ let current=null;
+ function close(){
+   const c=current;if(!c)return;current=null;
+   if(c.task)Promise.resolve(c.task.destroy()).catch(()=>{});
+   if(c.objectUrl)URL.revokeObjectURL(c.objectUrl);
+   c.root.remove();c.trigger?.focus();
+ }
+ document.addEventListener('keydown',e=>{if(current&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();close();}},true);
+ const css=document.createElement('style');css.textContent=
+ '#cm-letter-preview{position:fixed;inset:0;z-index:100010;display:grid;place-items:center;padding:12px;background:#041936a8;font-family:inherit}'+
+ '#cm-letter-preview .clp-box{width:min(1060px,100%);height:min(850px,94vh);display:flex;flex-direction:column;overflow:hidden;background:#fff;color:#142b50;border-radius:14px;box-shadow:0 16px 50px #061b4344}'+
+ '#cm-letter-preview .clp-head{display:flex;align-items:center;gap:12px;padding:12px 16px;background:#142b50;color:#fff}'+
+ '#cm-letter-preview .clp-head b{font-size:16px}#cm-letter-preview .clp-head small{display:block;color:#dbe5f2;overflow-wrap:anywhere;font-size:12px}'+
+ '#cm-letter-preview .clp-close{margin-left:auto;background:transparent;border:1px solid #ffffff80;color:#fff;border-radius:8px;font:inherit;font-size:20px;cursor:pointer;padding:3px 10px}'+
+ '#cm-letter-preview .clp-body{flex:1;min-height:0;overflow:auto;background:#edf0f4;padding:12px;text-align:center}'+
+ '#cm-letter-preview .clp-body canvas,#cm-letter-preview .clp-body img{display:block;max-width:100%;height:auto;margin:auto;background:white;box-shadow:0 1px 7px #071e3422}'+
+ '#cm-letter-preview .clp-msg{max-width:540px;margin:30px auto;color:#52637b;line-height:1.55}'+
+ '#cm-letter-preview .clp-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid #dce3ed;background:white}'+
+ '#cm-letter-preview .clp-foot button{border:1px solid #cbd6e6;background:white;color:#142b50;font:inherit;font-size:13px;font-weight:600;border-radius:8px;padding:8px 12px;cursor:pointer}'+
+ '#cm-letter-preview .clp-foot button:disabled{opacity:.5;cursor:default}#cm-letter-preview .clp-foot .pri{background:#142b50;color:white;border-color:#142b50}'+
+ '#cm-letter-preview [hidden]{display:none!important}#cm-letter-preview .clp-spacer{flex:1}'+
+ 'a[data-cm-letter-preview]{color:#24558c;text-decoration:underline;cursor:pointer}';
+ document.head.appendChild(css);
+ const button=(text,cls,action)=>{const b=document.createElement('button');b.type='button';b.textContent=text;b.className=cls||'';b.onclick=action;return b;};
+ window.cmLetterPreview=async function(f,trigger){
+   close();const root=document.createElement('div');root.id='cm-letter-preview';
+   root.innerHTML='<div class="clp-box" role="dialog" aria-modal="true" aria-labelledby="clp-title"><div class="clp-head"><div><b id="clp-title"></b><small></small></div></div><div class="clp-body" aria-live="polite"></div><div class="clp-foot"></div></div>';
+   const c={root,trigger,task:null,objectUrl:null,downloadUrl:'',busy:false};current=c;
+   const head=root.querySelector('.clp-head'),body=root.querySelector('.clp-body'),foot=root.querySelector('.clp-foot');
+   head.querySelector('b').textContent=f.key==='suratTugas'?U('Assignment letter preview','Pratinjau Surat Tugas'):U('Invitation letter preview','Pratinjau Surat Undangan');
+   head.querySelector('small').textContent=f.nomor||f.name||'';
+   const x=button('×','clp-close',close);x.setAttribute('aria-label',U('Close','Tutup'));head.append(x);
+   const message=t=>{body.replaceChildren();const el=document.createElement('div');el.className='clp-msg';el.textContent=t;body.append(el);};
+   let pdf=null,page=1;
+   const prev=button('‹','',()=>render(page-1)),next=button('›','',()=>render(page+1)),counter=document.createElement('span');
+   prev.setAttribute('aria-label',U('Previous page','Halaman sebelumnya'));next.setAttribute('aria-label',U('Next page','Halaman berikutnya'));
+   prev.hidden=next.hidden=counter.hidden=true;
+   const spacer=document.createElement('span');spacer.className='clp-spacer';
+   const original=button(U('Open source','Buka sumber'),'',()=>{const u=safe(f.url);if(u)window.open(u,'_blank','noopener,noreferrer');});original.hidden=!safe(f.url);
+   const download=button(U('Download','Unduh'),'pri',()=>{
+     if(current!==c||!c.downloadUrl)return;
+     const a=document.createElement('a');a.href=c.downloadUrl;a.download=f.name||f.nomor||'surat';a.rel='noopener';
+     if(/^https?:/i.test(a.href)){a.target='_blank';if(typeof cmLinkDownloadUrl==='function')a.href=cmLinkDownloadUrl(a.href);}
+     document.body.append(a);a.click();a.remove();
+   });download.disabled=true;
+   foot.append(prev,counter,next,spacer,original,button(U('Close','Tutup'),'',close),download);
+   root.addEventListener('click',e=>{if(e.target===root)close();});
+   document.body.append(root);x.focus();message(U('Preparing preview…','Menyiapkan pratinjau…'));
+   async function render(n){
+     if(current!==c||!pdf||c.busy||n<1||n>pdf.numPages)return;
+     c.busy=true;prev.disabled=next.disabled=true;
+     try{
+       const p=await pdf.getPage(n);if(current!==c)return;
+       const basic=p.getViewport({scale:1}),scale=Math.min(2,Math.max(.5,(body.clientWidth-30)/basic.width)),viewport=p.getViewport({scale});
+       const canvas=document.createElement('canvas');canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+       await p.render({canvasContext:canvas.getContext('2d'),viewport}).promise;if(current!==c)return;
+       body.replaceChildren(canvas);body.scrollTop=0;page=n;counter.textContent=U('Page','Halaman')+' '+page+' / '+pdf.numPages;
+       prev.hidden=next.hidden=counter.hidden=false;
+     }catch(e){if(current===c)message(U('Preview unavailable. Use Download to save the file.','Pratinjau tidak tersedia. Gunakan Unduh untuk menyimpan berkas.'));}
+     finally{c.busy=false;prev.disabled=page<=1;next.disabled=page>=pdf.numPages;}
+   }
+   try{
+     const url=f.refId?await fetchDocImageDataUrl(f.refId):safe(f.url);
+     if(current!==c)return;
+     if(!url||!(/^(?:data:|blob:|https?:\/\/)/i.test(url)))throw Error('source unavailable');
+     c.downloadUrl=url;download.disabled=false;
+     const mime=String(f.mime||'').toLowerCase(),name=String(f.name||'').toLowerCase(),isPdf=/pdf/.test(mime)||/\.pdf(?:$|[?#])/i.test(name)||/^data:application\/pdf/i.test(url)||/\.pdf(?:$|[?#])/i.test(url),isImg=/^image\/(?:png|jpeg|gif|webp|bmp)/.test(mime)||/\.(?:png|jpe?g|webp|gif|bmp)$/i.test(name)||/^data:image\/(?:png|jpeg|gif|webp|bmp)/i.test(url)||/\.(?:png|jpe?g|webp|gif|bmp)(?:$|[?#])/i.test(url);
+     if(isPdf){
+       if(!window.pdfjsLib)throw Error('PDF.js unavailable');
+       window.pdfjsLib.GlobalWorkerOptions.workerSrc=window.pdfjsLib.GlobalWorkerOptions.workerSrc||'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+       const response=await fetch(url);if(!response.ok)throw Error('file unavailable');
+       const blob=await response.blob();if(current!==c)return;
+       if(!/^data:/i.test(url)){c.objectUrl=URL.createObjectURL(new Blob([blob],{type:'application/pdf'}));c.downloadUrl=c.objectUrl;}
+       c.task=window.pdfjsLib.getDocument({data:await blob.arrayBuffer(),isEvalSupported:false});
+       pdf=await c.task.promise;if(current!==c)return;await render(1);
+     }else if(isImg){
+       const img=document.createElement('img');img.alt=f.name||U('Letter','Surat');img.onerror=()=>{if(current===c)message(U('Image cannot be previewed.','Gambar tidak dapat dipratinjau.'));};img.src=url;body.replaceChildren(img);
+     }else message(U('This source or format cannot be previewed here. Use Open source or Download.','Sumber atau format ini tidak mendukung pratinjau di sini. Gunakan Buka sumber atau Unduh.'));
+   }catch(e){if(current===c)message(U('Preview unavailable. Check file access, or use Open source / Download if available.','Pratinjau tidak tersedia. Periksa akses berkas, atau gunakan Buka sumber / Unduh jika tersedia.'));}
+ };
+ document.addEventListener('click',e=>{const a=e.target.closest?.('[data-cm-letter-preview]');if(!a)return;e.preventDefault();e.stopImmediatePropagation();try{window.cmLetterPreview(JSON.parse(a.dataset.cmLetterPreview),a);}catch(err){console.error('Letter preview',err);}},true);
 })();
