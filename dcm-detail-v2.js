@@ -298,3 +298,173 @@ window.cmDetailV2=cmDetailV2;
  };
  document.addEventListener('click',e=>{const a=e.target.closest?.('[data-cm-letter-preview]');if(!a)return;e.preventDefault();e.stopImmediatePropagation();try{window.cmLetterPreview(JSON.parse(a.dataset.cmLetterPreview),a);}catch(err){console.error('Letter preview',err);}},true);
 })();
+
+
+/* DCM 261203-80 — selectable single-activity report; shares existing PDF/Word model. */
+(function(){
+  'use strict';
+  const legacyBuild=cmRptBuildSingleModel;
+  const groups=[
+    ['info','Info Utama','Main Information',[
+      ['identity','Identitas, waktu, metode & lokasi','Identity, date, method & location'],
+      ['refs','IKU & tahapan WBS','IKU & WBS stages'],
+      ['letters','Dasar surat (Undangan & ST)','Letter basis (invitation & assignment)']]],
+    ['plan','Perencanaan','Planning',[
+      ['purpose','Tujuan, output & catatan','Objectives, outputs & notes'],
+      ['people','PIC, narasumber & target peserta','PIC, speakers & target participants']]],
+    ['run','Pelaksanaan','Implementation',[
+      ['materials','Materi kegiatan','Activity materials'],
+      ['minutes','Notula rapat (teks & berkas)','Meeting minutes (text & files)']]],
+    ['out','Hasil & Output','Results & Outputs',[
+      ['results','Ringkasan, kendala & tindak lanjut','Summary, issues & follow-up'],
+      ['photos','Dokumentasi foto','Photo documentation'],
+      ['attendance','Presensi / daftar hadir','Attendance'],
+      ['signed','Notula TTE','Signed minutes'],
+      ['memo','ND penyampaian notula','Minutes transmittal memo'],
+      ['other','Output lainnya','Other outputs']]],
+    ['eo','Event Organizer','Event Organizer',[
+      ['checklist','Checklist, PIC, tenggat & status EO','EO checklist, PIC, due date & status']]],
+    ['extra','Analisis tambahan (opsional)','Additional analysis (optional)',[
+      ['analysis','Analisis dan kesimpulan monev','M&E analysis and conclusion'],
+      ['visual','Grafik & kelengkapan dokumen','Charts & document completeness']]]
+  ];
+  const allKeys=groups.flatMap(g=>g[3].map(x=>x[0]));
+  const defaultKeys=allKeys.filter(k=>!['analysis','visual'].includes(k));
+  const available=a=>groups.filter(g=>g[0]!=='eo'||cmIsEoEnabled(a.eoEnabled));
+  const clean=v=>String(v??'').trim();
+  const val=v=>clean(v)||'-';
+  const texts=(v)=>{const s=clean(v);return /<\w[\s\S]*>/.test(s)?cmAfHtmlText(s):s;};
+  const files=(raw)=>parseActivityFiles(raw);
+  function docs(a,key){
+    const rows=files(a[key+'Files']).slice();
+    const url=clean(a[key+'Url']),num=clean(a[key]);
+    if(url&&!rows.some(x=>x.url===url))rows.push({url,nomor:num,name:url});
+    return rows;
+  }
+  async function selectedModel(a,o,selection){
+    const lang=o.lang||'id',L=(i,e)=>cmRptT(lang,i,e),signer=o.signer||cmRptSigner();
+    cmRptLangCur=lang;cmRptAiFailed='';
+    const sel=new Set(selection),blocks=[],start=a.tglMulai,end=a.tglSelesai||start;
+    const date= start===end?cmRptLongDate(start,lang):cmRptLongDate(start,lang)+' – '+cmRptLongDate(end,lang);
+    const pics=cmPicList(a.picTimCM).join(', '),mode=getMeetingMode(a);
+    const section=(title,fn)=>{blocks.push({t:'h1',text:title});fn();};
+    const rows=r=>blocks.push({t:'kv',rows:r.map(([k,v])=>[k,val(v)])});
+    const para=(label,v)=>{const s=texts(v);blocks.push({t:'p',text:'**'+label+'**'});if(!s)blocks.push({t:'p',text:'-'});else s.split(/\n{1,}/).filter(x=>x.trim()).forEach(x=>blocks.push({t:'p',text:x}));};
+    function fileTable(label,list,number){
+      blocks.push({t:'p',text:'**'+label+'**'});
+      if(!list.length){blocks.push({t:'p',text:val(number)});return;}
+      blocks.push({t:'table',small:true,head:[L('No.','No.'),L('Nomor / nama dokumen','Document no. / name'),L('Tanggal & keterangan','Date & details'),L('Tautan / sumber','Link / source')],widths:[7,36,27,30],rows:list.map((f,i)=>[
+        String(i+1),[f.nomor||number,f.name].filter(Boolean).join('\n')||'-',[f.tanggalSurat||f.at,f.hal||f.perihal,f.ket].filter(Boolean).join('\n')||'-',
+        /^https?:\/\//i.test(clean(f.url))?f.url:f.refId?L('Berkas tersimpan di Dashboard CM','File stored in Dashboard CM'):val(f.url)
+      ])});
+    }
+    if(sel.has('identity'))section(L('Info Utama','Main Information'),()=>rows([
+      [L('Kode aktivitas','Activity code'),cmActivityPublicCode(a)],[L('Nama kegiatan','Activity name'),a.namaKegiatan],
+      [L('Tanggal','Date'),date],[L('Waktu','Time'),a.waktu],[L('Unit pengusul','Requesting unit'),a.unitPemohon],
+      [L('Program terkait','Related program'),a.programTerkait],[L('Kategori','Category'),a.kategori],
+      [L('Layanan','Service'),a.layanan],[L('Status','Status'),cmRptStatus(a.statusNorm)],
+      [L('Metode pelaksanaan','Method'),meetingModeLabel(mode)],
+      ...(mode!=='online'?[[L('Lokasi','Location'),getMeetingLocation(a)]]:[]),
+      ...(mode!=='offline'?[[L('Tautan rapat','Meeting link'),getMeetingLink(a)]]:[]),
+      ...(Number(a.estimasiBiaya)>0?[[L('Estimasi biaya','Estimated cost'),fmtRupiah(a.estimasiBiaya)]]:[])
+    ]));
+    if(sel.has('refs')){
+      const api=window.DCMIKU,wbs=window.ActivityWBS;
+      if(api&&typeof api.load==='function')try{await api.load();}catch(e){}
+      const yr=String(start||'').slice(0,4)||String(new Date().getFullYear());
+      const master=new Map((api?api.ref(yr):[]).map(r=>[String(r.kode||'').replace(/\s+/g,''),clean(r.nama)]));
+      const ik=api?[...new Set(api.refsOf(a))].map(code=>code+(master.get(String(code).replace(/\s+/g,''))?' — '+master.get(String(code).replace(/\s+/g,'')):'')):[];
+      const wb=wbs?wbs.items(a).map(w=>[wbs.LABELS[w.wbsLevel4]||w.wbsLevel4,w.wbsLevel5].filter(Boolean).join(' — ')):[];
+      section(L('IKU & Tahapan WBS','IKU & WBS stages'),()=>rows([[L('IKU terkait','Related IKU'),ik.join('\n')],[L('Tahapan WBS','WBS stages'),wb.join('\n')]]));
+    }
+    if(sel.has('letters'))section(L('Dasar Surat','Letter Basis'),()=>{
+      fileTable(L('Surat Undangan','Invitation letter'),docs(a,'undangan'),a.undangan);
+      fileTable(L('Surat Tugas','Assignment letter'),docs(a,'suratTugas'),a.suratTugas);
+    });
+    if(sel.has('purpose')||sel.has('people'))section(L('Perencanaan','Planning'),()=>{
+      if(sel.has('purpose')){para(L('Tujuan / Output','Objective / Output'),a.tujuanOutput);para(L('Catatan','Notes'),a.catatan);}
+      if(sel.has('people'))rows([['PIC Tim CM',pics],[L('Unit asal narasumber','Speaker unit'),a.unitAsalNarsum],[L('Target peserta','Target participants'),a.pesertaTarget]]);
+    });
+    if(sel.has('materials'))section(L('Materi Kegiatan','Activity Materials'),()=>{if(clean(a.materi))para(L('Materi','Materials'),a.materi);fileTable(L('Berkas materi','Material files'),files(a.materiFiles));});
+    if(sel.has('minutes')){
+      blocks.push({t:'h1',text:L('Notula Rapat','Meeting Minutes')});
+      if(clean(a.notulaTeks))para(L('Notula tertulis','Written minutes'),a.notulaTeks);
+      const ns=parseActivityNotula(a.notula);
+      for(const n of ns){
+        let txt='',full=false;
+        try{const chunks=await cmActivityNotulaLoadChunks(n);txt=(chunks||[]).map(x=>x.text||'').join('\n');full=!!txt;}catch(e){}
+        para(n.fileName||L('Berkas notula','Minutes file'),txt||n.searchPreview||L('Teks tidak tersedia; berkas tercatat di Dashboard CM.','Text unavailable; file is recorded in Dashboard CM.'));
+        if(!full&&n.searchPreview)blocks.push({t:'p',text:L('Catatan: hanya cuplikan teks yang dapat dimuat.','Note: only a text excerpt could be loaded.')});
+      }
+      if(!ns.length&&!clean(a.notulaTeks))blocks.push({t:'p',text:'-'});
+    }
+    if(sel.has('results'))section(L('Kesimpulan Kegiatan','Activity Conclusion'),()=>{
+      para(L('Ringkasan hasil','Result summary'),a.ringkasanHasil);para(L('Kendala','Issues'),a.kendala);para(L('Tindak lanjut','Follow-up'),a.tindakLanjut);
+    });
+    if(sel.has('photos')){
+      blocks.push({t:'h1',text:L('Dokumentasi Foto','Photo Documentation')});
+      const ds=parseDokumentasi(a.dokumentasi),imgs=await cmRptImagesFor(a,ds.length);
+      if(imgs.length)blocks.push({t:'gallery',images:imgs});
+      if(!ds.length)blocks.push({t:'p',text:'-'});
+      if(imgs.length<ds.length)blocks.push({t:'p',text:L('Foto termuat: ','Photos loaded: ')+imgs.length+'/'+ds.length+'. '+L('Foto lainnya tidak dapat dimuat dari penyimpanan.','Remaining photos could not be loaded from storage.')});
+    }
+    const outputs=[['attendance','daftarHadirFiles','Presensi / Daftar Hadir','Attendance'],['signed','notulaTteFiles','Notula TTE','Signed Minutes'],['memo','ndNotulaFiles','ND Penyampaian Notula','Minutes Transmittal Memo'],['other','outputLainnyaFiles','Output Lainnya','Other Outputs']];
+    for(const [k,field,id,en] of outputs)if(sel.has(k))section(L(id,en),()=>fileTable(L('Daftar berkas','File list'),files(a[field])));
+    if(sel.has('checklist')&&cmIsEoEnabled(a.eoEnabled))section(L('Checklist Event Organizer','Event Organizer Checklist'),()=>{
+      const p=cmEoProgress(a.eoChecklist);
+      rows([[L('Progres','Progress'),p.done+'/'+p.total+' ('+p.pct+'%)']]);
+      if(p.items.length)blocks.push({t:'table',head:[L('Tahap','Phase'),L('Tugas','Task'),'PIC',L('Tenggat','Due'),'Status'],widths:[18,37,17,14,14],rows:p.items.map(x=>[cmEoPhaseLabel(x.phase),val(x.task),val(x.pic),val(x.dueDate),x.done?L('Selesai','Done'):L('Belum','Open')])});
+    });
+    // Preserve existing optional analytical sections without replacing saved activity content.
+    if(sel.has('analysis')||sel.has('visual')){
+      const old=await legacyBuild(a,{...o,ai:false});
+      const heads=[
+        ['Hasil dan Analisis Kegiatan','Results and Analysis'],['Identifikasi Kendala','Issue Identification'],
+        ['Tindak Lanjut','Follow-up Actions'],['Kesimpulan Monev','M&E Conclusion']
+      ].map(x=>L(...x));
+      const vis=L('Gambaran Visual','Visual Overview');let take=false;
+      for(const b of old.blocks){
+        if(b.t==='h1')take=(sel.has('analysis')&&heads.includes(b.text))||(sel.has('visual')&&b.text===vis);
+        if(take)blocks.push(b);
+      }
+    }
+    if(o.ai){
+      const flags=cmRptDocFlags(a),sources=await cmRptActivitySources(a,lang);
+      const ai=await cmRptAi(cmRptSingleContext(a,flags,lang,sources),lang,'single',{dateFrom:start||'',dateTo:end||'',activityIds:[a.id]});
+      if(ai&&ai.length)blocks.push({t:'ai',title:L('Analisis Berbasis AI','AI-assisted Analysis'),note:L('Mohon ditelaah sebelum digunakan.','Please review before use.'),sections:ai});else cmRptAiFailed=cmRptAiLastError||'unknown';
+    }
+    const title=L('LAPORAN KEGIATAN','ACTIVITY REPORT'),name=val(a.namaKegiatan),qr=cmRptQr('TTE-PLACEHOLDER | '+title+' | '+a.id+' | '+name.slice(0,80));
+    return {kind:'single',lang,title:title+' — '+name,fileName:cmRptFileName('Laporan Kegiatan - '+name.slice(0,90)+' - '+(start||'')),header:L('Laporan Kegiatan','Activity Report')+' · '+name.slice(0,70),blocks,
+      cover:{kicker:title,title:name,subject:L('Laporan Kegiatan Change Management','Change Management Activity Report'),chips:[date],scope:[],
+        meta:[[L('Kode aktivitas','Activity code'),cmActivityPublicCode(a)],[L('Tanggal kegiatan','Activity date'),date],[L('Disusun oleh','Prepared by'),'Pusmantap — BaTii (CMO Kemenkeu)'],[L('Tanggal penyusunan','Prepared on'),cmRptLongDate(signer.date||dayjs().format('YYYY-MM-DD'),lang)]],
+        tte:{qr,name:signer.name,title:signer.title,label:signer.label,city:signer.city,date:cmRptLongDate(signer.date||dayjs().format('YYYY-MM-DD'),lang)}}};
+  }
+  function setup(a,prior){
+    const U=uiText,prefs=cmRptPrefs(),aiOk=cmRptAiAvailable(),gs=available(a),keys=gs.flatMap(g=>g[3].map(x=>x[0]));
+    const sel=new Set(prior?.selection||defaultKeys),host=document.createElement('div');
+    host.className='modal-overlay cm-report-modal';
+    host.innerHTML='<div class="modal-box" style="max-width:850px"><div class="modal-head"><div><h2>'+U('Generate Activity Report','Generate Laporan Kegiatan')+'</h2><p>'+escapeHtml(val(a.namaKegiatan))+' · '+escapeHtml(fmtDate(a.tglMulai))+'</p></div><button class="modal-close" data-close>&times;</button></div>'+
+      '<div class="modal-body"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b>'+U('Report contents','Isi laporan yang dihimpun')+'</b><span style="display:flex;align-items:center;gap:8px;font-size:12px"><button class="btn btn-outline btn-sm" type="button" data-select="all">'+U('Select all','Pilih semua')+'</button><button class="btn btn-outline btn-sm" type="button" data-select="none">'+U('Clear','Kosongkan')+'</button><span data-count></span></span></div>'+
+      '<div class="dcm-single-report-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:8px;margin:9px 0">'+gs.map(g=>'<div style="border:1px solid var(--border,#e3e7ed);border-radius:9px;padding:8px 10px;min-width:0"><label style="display:flex;gap:7px;align-items:center;font-weight:700;margin-bottom:6px;color:var(--navy-700,#152a4a)"><input type="checkbox" data-group="'+g[0]+'">'+U(g[2],g[1])+'</label>'+g[3].map(x=>'<label style="display:flex;align-items:flex-start;gap:7px;margin:4px 0;font-size:12px;line-height:1.4"><input style="flex:none;margin-top:2px" type="checkbox" data-key="'+x[0]+'" data-parent="'+g[0]+'" '+(sel.has(x[0])?'checked':'')+'>'+U(x[2],x[1])+'</label>').join('')+'</div>').join('')+'</div>'+
+      '<p style="font-size:12px;color:var(--ink-500);margin:0 0 8px">'+U('Only selected sections appear in the preview and export. The activity title, date and signature stay on the cover.','Hanya bagian terpilih yang tampil di pratinjau dan unduhan. Identitas kegiatan, tanggal dan TTE tetap pada sampul.')+'</p>'+
+      cmRptTteFieldsHtml(cmRptSigner())+
+      '<label class="cm-rpt2-ai '+(aiOk?'':'disabled')+'"><input type="checkbox" id="cmRptSAi" '+((prior?.ai??false)&&aiOk?'checked':'')+' '+(aiOk?'':'disabled')+'><span><b>✦ '+U('AI-assisted analysis','Analisis berbasis AI')+'</b><small>'+U('Optional analysis; reviews activity data and minutes.','Analisis opsional berdasarkan data kegiatan dan notula.')+'</small></span></label>'+
+      '<div class="cm-rpt2-grid"><label>'+U('Language','Bahasa')+'<select id="cmRptSLang"><option value="id" '+((prior?.lang||prefs.lang)!=='en'?'selected':'')+'>Bahasa Indonesia</option><option value="en" '+((prior?.lang||prefs.lang)==='en'?'selected':'')+'>English</option></select></label></div></div>'+
+      '<div class="modal-foot"><button class="btn btn-outline" data-close>'+U('Cancel','Batal')+'</button><button class="btn btn-gold" id="cmRptSGo">'+U('Preview Report','Preview Laporan')+'</button></div></div>';
+    document.body.appendChild(host);
+    const children=()=>[...host.querySelectorAll('[data-key]')];
+    const refresh=()=>{const n=children().filter(x=>x.checked).length;host.querySelector('[data-count]').textContent=n+'/'+keys.length;host.querySelector('#cmRptSGo').disabled=!n;host.querySelectorAll('[data-group]').forEach(x=>{const ch=children().filter(c=>c.dataset.parent===x.dataset.group);x.checked=ch.every(c=>c.checked);x.indeterminate=!x.checked&&ch.some(c=>c.checked);});};
+    host.querySelectorAll('[data-group]').forEach(x=>x.onchange=()=>{children().filter(c=>c.dataset.parent===x.dataset.group).forEach(c=>c.checked=x.checked);refresh();});
+    children().forEach(x=>x.onchange=refresh);
+    host.querySelectorAll('[data-select]').forEach(x=>x.onclick=()=>{children().forEach(c=>c.checked=x.dataset.select==='all');refresh();});
+    host.querySelectorAll('[data-close]').forEach(x=>x.onclick=()=>host.remove());
+    host.querySelector('#cmRptSGo').onclick=()=>{
+      const selection=children().filter(x=>x.checked).map(x=>x.dataset.key);if(!selection.length)return;
+      cmRptTteRead(host);const lang=host.querySelector('#cmRptSLang').value,ai=!!host.querySelector('#cmRptSAi').checked;
+      cmRptSavePrefs({...prefs,lang,ai});host.remove();
+      cmRptPreviewModal(U('Activity Report Preview','Preview Laporan Kegiatan')+' — '+val(a.namaKegiatan).slice(0,80),o=>selectedModel(a,o,selection),{lang,ai,docType:'LKG',onSettings:()=>setup(a,{selection,lang,ai})});
+    };
+    refresh();
+  }
+  cmRptSingleSetup=setup;
+})();
