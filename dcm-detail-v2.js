@@ -681,4 +681,12 @@ async function originalReport(a,opts,sel){
     refresh();
   }
   cmRptSingleSetup=setup;
+  // Single reports keep the original typography and layout; justify narrative
+  // paragraphs consistently with the existing Word export and wrap long links.
+  const baseHtml=cmRptHtml;
+  cmRptHtml=function(model){
+    const html=baseHtml(model);
+    if(model?.kind!=='single')return html;
+    return html.replace('</style>','.content>p:not(.muted),.content .bul li,.content .ai p{text-align:justify}.content .kvt td,.content .tbl td{overflow-wrap:anywhere;word-break:normal}.content .callout p{text-align:justify}</style>');
+  };
 })();
