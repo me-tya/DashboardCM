@@ -1,4 +1,11 @@
 /* Dashboard CM — read-only Detail Aktivitas, Opsi A (navy/gold). */
+function cmSavedLetterNumber(row,latestNumber,isLatest){
+ const valid=value=>{
+   const n=String(value??'').trim();
+   return n&&!/^[-–—]+$/.test(n)&&!/^(?:nomor|no\.?)\s*(?:(?:surat\s*)?(?:tugas|undangan)|surat|st|und)?[.:]?\s*$/i.test(n)&&!/^(?:letter number|assignment letter number|invitation number|initial|awal|nomor belum diisi|number not entered)$/i.test(n)&&! /^(?:https?:\/\/|www\.)/i.test(n)?n:'';
+ };
+ return valid(row?.nomor)||(isLatest?valid(latestNumber):'');
+}
 function cmDetailV2(a,id){
   const U=uiText,E=x=>escapeHtml(String(x??'')),modal=document.getElementById('detailModal');
   const cs=getCategoryStyle(a.kategori),ss=STATUS_STYLES[a.statusNorm]||STATUS_STYLES.Scheduled;
@@ -19,9 +26,9 @@ function cmDetailV2(a,id){
       const at=String(x.tanggalSurat||x.at||'').trim(),dt=at&&dayjs(at.slice(0,10)).isValid()?dayjs(at.slice(0,10)).locale(currentLang).format('D MMM YYYY'):'—';
       const descr=String(x.hal||x.perihal||x.ket||'').trim(),rawurl=String(x.url||'').trim(),url=/^www\./i.test(rawurl)?'https://'+rawurl:rawurl,allowed=/^https?:\/\//i.test(url),ref=String(x.refId||'').trim();
       const att=allowed?`href="${E(url)}" target="_blank" rel="noopener noreferrer"`:ref?`href="#" data-generic-ref="${E(ref)}" data-name="${E(x.name||'file')}" data-mime="${E(x.mime||'application/octet-stream')}"`:'';
-      const number=E(x.nomor||x.name||num||U('Open file','Buka berkas'));
+      const savedNumber=cmSavedLetterNumber(x,num,i===0),number=E(savedNumber||'—');
       const action=att?`<a class="cd-doc-act" ${att} title="${U('Open or download','Buka atau unduh')}" aria-label="${U('Open or download','Buka atau unduh')}">${allowed?'↗':'↓'}</a>`:'';
-      return `<div class="cd-doc-row"><span class="cd-doc-dot ${i===0?'current':''}"></span><span class="cd-doc-type ${type.toLowerCase()}">${type}</span><div class="cd-doc-main">${att?`<a class="cd-doc-link" ${window.cmLetterPreviewAttrs({...x,url,nomor:x.nomor||num||x.name},key)}>${number}</a>`:`<b>${number}</b>`}<small>v${rows.length-i}${i===0?' · '+U('Latest','Terbaru'):''}</small></div><span class="cd-doc-desc">${E(descr||'—')}</span><span class="cd-doc-date">${dt}</span><div class="cd-doc-actions">${action}</div></div>`;
+      return `<div class="cd-doc-row"><span class="cd-doc-dot ${i===0?'current':''}"></span><span class="cd-doc-type ${type.toLowerCase()}">${type}</span><div class="cd-doc-main">${att?`<a class="cd-doc-link" ${window.cmLetterPreviewAttrs({...x,url,nomor:savedNumber},key)}>${number}</a>`:`<b>${number}</b>`}<small>v${rows.length-i}${i===0?' · '+U('Latest','Terbaru'):''}</small></div><span class="cd-doc-desc">${E(descr||'—')}</span><span class="cd-doc-date">${dt}</span><div class="cd-doc-actions">${action}</div></div>`;
     };
     return `<div class="cd-doc-group"><div class="cd-doc-group-title"><b>${E(label)}</b><small>${rows.length} ${U('versions','versi')}</small></div>${one(rows[0],0)}${rows.length>1?`<details class="cd-doc-history"><summary>${U('Previous versions','Versi sebelumnya')} (${rows.length-1})</summary>${rows.slice(1).map((x,i)=>one(x,i+1)).join('')}</details>`:''}</div>`;
   };
@@ -210,8 +217,8 @@ window.cmDetailV2=cmDetailV2;
    if(legacyUrl&&!rows.some(x=>safe(x.url)===legacyUrl))rows.push({url:legacyUrl,nomor:safe(number)?'':number,name:typeof fileNameFromUrl==='function'?fileNameFromUrl(legacyUrl):legacyUrl,ket:U('Earlier data','Data lama')});
    if(!rows.length)return esc(number||'-');
    return '<div class="activity-file-list">'+rows.map((f,i)=>{
-     const label=f.nomor||(!safe(number)&&number&&!/^[-–—]$/.test(number)?number:'')||f.name||U('Open letter','Buka surat');
-     const item={...f,nomor:label};
+     const savedNumber=cmSavedLetterNumber(f,number,i===0),label=savedNumber||'—';
+     const item={...f,nomor:savedNumber};
      const meta=[rows.length>1?'v'+(rows.length-i)+(i===0?' · '+U('Latest','Terbaru'):''):'',f.ket,f.at?String(f.at).slice(0,10):''].filter(Boolean).join(' · ');
      return '<div><a class="doc-download-link" '+window.cmLetterPreviewAttrs(item,key)+'>'+esc(label)+'</a>'+(meta?' <small class="afv-meta">'+esc(meta)+'</small>':'')+'</div>';
    }).join('')+'</div>';
