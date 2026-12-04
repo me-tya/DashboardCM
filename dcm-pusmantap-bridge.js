@@ -58,6 +58,23 @@ function send(force){
  f.contentWindow.postMessage(data,location.origin);
 }
 window.cmTpLiveSend=()=>send(false);
+/* Read-only roster for the PIC picker: names placed on the Tim Pusmantap board
+   (cfg-kp.pt = tim utama, cfg-kp.ptx = tim tambahan), excluding inactive profiles.
+   team omitted → every placed, active person. */
+window.cmTpBoardNames=function(team){
+ let st=mtState;
+ if(!st||!Array.isArray(st.docs)||!st.docs.length){try{st=normalMt(JSON.parse(localStorage.getItem(KEY_MT)||'{}'))}catch(e){st={docs:[],ui:{}}}}
+ const kp=(st.docs.find(d=>d.id==='cfg-kp')||{}).kp||{},pt=kp.pt||{},ptx=kp.ptx||{};
+ const pics=((st.docs.find(d=>d.id==='cfg-master')||{}).master||{}).pic||[];
+ const off=new Set(pics.filter(p=>p&&(p.status==='Nonaktif'||p.statusKerja==='Nonaktif')).map(p=>fold(p.n)));
+ const want=team?fold(team):'';
+ const names=new Set([...Object.keys(pt),...Object.keys(ptx)]);
+ return [...names].map(clean).filter(n=>{
+  if(!n||off.has(fold(n)))return false;
+  if(!want)return !!(pt[n]||(ptx[n]||[]).length);
+  return fold(pt[n])===want||(Array.isArray(ptx[n])&&ptx[n].some(t=>fold(t)===want));
+ });
+};
 function normalMt(x){
  if(!x||typeof x!=='object')return {docs:[],ui:{}};
  return {docs:Array.isArray(x.docs)?x.docs.filter(d=>d&&typeof d==='object'&&typeof d.id==='string'):[],

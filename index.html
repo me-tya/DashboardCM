@@ -3794,7 +3794,7 @@ function cmPicCanon(name){
 }
 function cmPicList(str){const out=[],add=c=>{if(c&&!out.some(x=>x.toLowerCase()===c.toLowerCase()))out.push(c);};splitNames(str).forEach(n=>{const c=cmPicCanon(n);if(c!==n.trim().replace(/\s+/g,' ')||CM_PIC_ROSTER.includes(c)){add(c);return;}const words=n.trim().split(/\s+/);if(words.length>1&&words.every(w=>CM_PIC_ALIASES[w.toLowerCase()])){words.forEach(w=>add(CM_PIC_ALIASES[w.toLowerCase()]));return;}add(c);});return out;}
 function cmPicNormalize(str){return cmPicList(str).join(', ');}
-function cmPicIsPusmantap(name){const k=String(name||'').trim().toLowerCase();if(!k)return false;if(CM_PIC_ROSTER.some(x=>x.toLowerCase()===k))return true;return (state.resources||[]).some(r=>String(r.nama||'').trim().toLowerCase()===k);}
+function cmPicIsPusmantap(name){const k=String(name||'').trim().toLowerCase();if(!k)return false;if(CM_PIC_ROSTER.some(x=>x.toLowerCase()===k))return true;try{if(typeof window.cmTpBoardNames==='function'&&window.cmTpBoardNames().some(x=>x.toLowerCase()===k))return true;}catch(e){}return (state.resources||[]).some(r=>String(r.nama||'').trim().toLowerCase()===k);}
 function cmPicShort(name){const w=String(name||'').trim().split(/\s+/).filter(Boolean);if(w.length<3||w.some(x=>/^[A-Za-z]\.$/.test(x)))return w.join(' ');let idx=-1,len=3;for(let i=0;i<w.length-1;i++){const x=w[i];if(/\.$/.test(x)||/^[A-Z]{2,}$/.test(x))continue;if(x.length>len){len=x.length;idx=i;}}if(idx<0)return w.join(' ');w[idx]=w[idx].charAt(0).toUpperCase()+'.';return w.join(' ');}
 function cmPicHtml(str,empty='-',opt={}){const ns=cmPicList(str);if(!ns.length)return escapeHtml(empty);return `<span class="pic-list">${ns.map(n=>{const sh=opt.short&&cmPicIsPusmantap(n)?cmPicShort(n):n;return `<span class="pic-name"${sh!==n?` title="${escapeHtml(n)}"`:''}>${escapeHtml(sh)}</span>`;}).join('')}</span>`;}
 function cmPicInactiveSet(){const set=new Set();(state.resources||[]).forEach(r=>{if(typeof resourceIsInactive==='function'&&resourceIsInactive(r)){const c=cmPicCanon(r.nama);if(c)set.add(c.toLowerCase());}});return set;}
@@ -3831,10 +3831,12 @@ function cmPicGroups(prefs){
     const pool=[...CM_PIC_ROSTER,...resNames,...P.staff,...P.extra].map(n=>cmPicCanon(n)).filter(n=>n&&stSet.has(n.toLowerCase()));
     // manual override from "Kelola PIC": teamAdd forces a name into Tim CM, teamRemove takes it out
     const rem=new Set(P.teamRemove.map(n=>cmPicCanon(n).toLowerCase()));
-    const team=mk([...stcm.map(n=>cmPicCanon(n)).filter(n=>pool.some(x=>x.toLowerCase()===n.toLowerCase())),...P.teamAdd].map(n=>cmPicCanon(n)).filter(n=>!rem.has(n.toLowerCase())));
+    // also include people placed in "Tim CM" on the Tim Pusmantap board (e.g. magang/secondment added only there)
+    const board=n=>{try{return typeof window.cmTpBoardNames==='function'?window.cmTpBoardNames(n):[];}catch(e){return [];}};
+    const team=mk([...stcm.map(n=>cmPicCanon(n)).filter(n=>pool.some(x=>x.toLowerCase()===n.toLowerCase())),...board('Tim CM'),...P.teamAdd].map(n=>cmPicCanon(n)).filter(n=>!rem.has(n.toLowerCase())));
     return [
       {key:'team',label:uiText('CM Team','Tim CM'),names:team},
-      {key:'staff',label:uiText('Pusmantap employees','Pegawai Pusmantap'),names:mk([...P.staff,...CM_PIC_ROSTER,...resNames])},
+      {key:'staff',label:uiText('Pusmantap employees','Pegawai Pusmantap'),names:mk([...P.staff,...CM_PIC_ROSTER,...resNames,...board()])},
       {key:'extra',label:uiText('Additional','Tambahan'),names:mk(P.extra)}];
   }finally{cmPicPrefsCache=saved;}
 }
@@ -21353,7 +21355,7 @@ waitForFirebaseAuthReady().then(cmTaskLoad);
 <script src="dcm-detail-v2.js?v=261201-79"></script>
 <script src="dcm-info-icon.js?v=261124-01"></script>
 <link rel="stylesheet" href="dcm-iku-ipr.css?v=261126-01"><script src="dcm-iku-ipr.js?v=261126-01"></script>
-<script src="dcm-pusmantap-bridge.js?v=20261115-53"></script>
+<script src="dcm-pusmantap-bridge.js?v=20261204-pic"></script>
 <script src="dcm-header-reference-30.js?v=261114-30"></script>
 <!-- Dashboard CM Aktivitas: Data & Backup, MT Word surat, dan template 1-on-1 -->
 <script src="dcm-mt-doc-engine.js?v=261116-06"></script>
