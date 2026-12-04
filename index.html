@@ -14,7 +14,7 @@
 <meta name="copyright" content="© 2026 Atitya Pritasari. All rights reserved.">
 <meta name="cm-build" content="CM-DASHBOARD-V20.9-TIM-SYNC-20261014">
 <title>Dashboard Master Agenda Change Management Pusat</title>
-<link rel="stylesheet" href="dcm-detail-v2.css?v=261116-02">
+<link rel="stylesheet" href="dcm-detail-v2.css?v=261204-84">
 <link rel="stylesheet" href="dcm-mt-doc-tools.css?v=261116-65">
 <!-- Build v19.25: EO task controls are bottom-aligned consistently; Manage Event adds linked per-task and event-level reminders that open the existing Reminder form prefilled with EO context, while preserving task ordering and prior dashboard features -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -14361,7 +14361,7 @@ function cmAfVersionedEditor(host,field,hidden,ownerId){
   const nomorInput=form.querySelector(`[name="${key}"]`),urlInput=form.querySelector(`[name="${key}Url"]`);
   let rows=parseActivityFiles(hidden?.value);let editIdx=null;
   const sync=()=>{hidden.value=JSON.stringify(rows);};
-  const meta=()=>{const ket=String(slot?.querySelector('[data-af-ket]')?.value||'').trim(),n=rows.length+(urlInput?.value?1:0);return {nomor:String(nomorInput?.value||'').trim(),ket:ket||(n?`${U('Revision','Revisi')} ${n}`:U('Initial','Awal')),tanggalSurat:String(slot?.querySelector('[data-af-tanggal]')?.value||''),by:cmAfUser(),at:new Date().toISOString()};};
+  const meta=()=>{const ket=String(slot?.querySelector('[data-af-ket]')?.value||'').trim(),n=rows.length+(urlInput?.value?1:0);return {nomor:String(nomorInput?.value||'').trim(),hal:ket,ket:ket||(n?`${U('Revision','Revisi')} ${n}`:U('Initial','Awal')),tanggalSurat:String(slot?.querySelector('[data-af-tanggal]')?.value||''),by:cmAfUser(),at:new Date().toISOString()};};
   const list=()=>{const out=rows.map((x,i)=>({x,i}));if(String(urlInput?.value||'').trim())out.unshift({x:{url:urlInput.value.trim(),name:fileNameFromUrl(urlInput.value.trim())||urlInput.value.trim(),ket:U('Main link (earlier data)','Link utama (data lama)'),nomor:String(nomorInput?.value||'').trim()},i:-1});return out.reverse();};
   const fmt=iso=>iso?dayjs(iso).locale(currentLang).format('DD MMM YYYY HH.mm'):'';
   const draw=()=>{
@@ -14373,7 +14373,7 @@ function cmAfVersionedEditor(host,field,hidden,ownerId){
     host.querySelectorAll('[data-generic-ref]').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')==='#')e.preventDefault();}));
     host.querySelectorAll('[data-v-edit]').forEach(b=>b.onclick=()=>{editIdx=Number(b.closest('.af-vr').dataset.i);draw();});
     host.querySelector('[data-v-cancel]')?.addEventListener('click',()=>{editIdx=null;draw();});
-    host.querySelector('[data-v-save]')?.addEventListener('click',()=>{const r=host.querySelector('.af-vr.edit'),i=Number(r.dataset.i);if(i<0){const u=r.querySelector('[data-e-url]').value.trim();if(u&&!isUrlLike(u)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');return;}urlInput.value=u;urlInput.dispatchEvent(new Event('input',{bubbles:true}));}else{rows[i]={...rows[i],nomor:r.querySelector('[data-e-nomor]').value.trim(),ket:r.querySelector('[data-e-ket]').value.trim(),tanggalSurat:r.querySelector('[data-e-tanggal]').value};sync();}editIdx=null;draw();});
+    host.querySelector('[data-v-save]')?.addEventListener('click',()=>{const r=host.querySelector('.af-vr.edit'),i=Number(r.dataset.i);if(i<0){const u=r.querySelector('[data-e-url]').value.trim();if(u&&!isUrlLike(u)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');return;}urlInput.value=u;urlInput.dispatchEvent(new Event('input',{bubbles:true}));}else{rows[i]={...rows[i],nomor:r.querySelector('[data-e-nomor]').value.trim(),ket:r.querySelector('[data-e-ket]').value.trim(),hal:r.querySelector('[data-e-ket]').value.trim(),tanggalSurat:r.querySelector('[data-e-tanggal]').value};sync();}editIdx=null;draw();});
     host.querySelectorAll('[data-v-del]').forEach(b=>b.onclick=async()=>{const i=Number(b.closest('.af-vr').dataset.i);if(!confirm(U('Remove this item?','Hapus item ini?')))return;if(i<0){urlInput.value='';urlInput.dispatchEvent(new Event('input',{bubbles:true}));draw();return;}const old=rows[i];rows.splice(i,1);sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));if(old?.refId)try{await deleteDocImage(old.refId)}catch(e){}});
     host.querySelector('[data-file-input]').onchange=e=>{
       const files=[...e.target.files];if(!files.length)return;
@@ -21388,7 +21388,7 @@ waitForFirebaseAuthReady().then(cmTaskLoad);
 (function(){const nav=document.getElementById('tabNav');if(!nav)return;const show=()=>{if(window.innerWidth>640)return;const a=nav.querySelector('.tab-btn.active');if(a){const l=nav.scrollLeft+(a.getBoundingClientRect().left-nav.getBoundingClientRect().left)-(nav.clientWidth-a.offsetWidth)/2;nav.scrollTo({left:Math.max(0,l),behavior:'smooth'});}};nav.addEventListener('click',e=>{if(e.target.closest('.tab-btn'))setTimeout(show,60);});window.addEventListener('load',()=>setTimeout(show,400));})();
 </script>
 <script src="dcm-guide-header.js?v=261124-43"></script>
-<script src="dcm-detail-v2.js?v=261204-83"></script>
+<script src="dcm-detail-v2.js?v=261204-84"></script>
 <script src="dcm-info-icon.js?v=261124-01"></script>
 <link rel="stylesheet" href="dcm-iku-ipr.css?v=261126-01"><script src="dcm-iku-ipr.js?v=261126-01"></script>
 <script src="dcm-pusmantap-bridge.js?v=20261204-pic"></script>

@@ -54,7 +54,7 @@
 .cm-detail .cd-doc-group+.cd-doc-group{border-top:1px dashed #D7DFED;margin-top:7px;padding-top:7px}
 .cm-detail .cd-doc-group-title{display:flex;align-items:center;gap:8px;font-size:11px;color:#102650;margin:2px 0 6px}
 .cm-detail .cd-doc-group-title small{font-size:10px;border-radius:12px;background:#EEF1F7;padding:2px 7px;color:#53627D}
-.cm-detail .cd-doc-row{display:grid;grid-template-columns:8px 42px minmax(125px,1.2fr) minmax(100px,1.2fr) 91px 30px;gap:8px;align-items:center;min-width:0;padding:7px 9px;border:1px solid #E0E7F2;border-radius:9px;background:#FAFBFD;margin:3px 0}
+.cm-detail .cd-doc-row{display:grid;grid-template-columns:8px 42px minmax(125px,0.85fr) minmax(140px,1.65fr) 91px 30px;gap:8px;align-items:center;min-width:0;padding:7px 9px;border:1px solid #E0E7F2;border-radius:9px;background:#FAFBFD;margin:3px 0}
 .cm-detail .cd-doc-dot{width:8px;height:8px;border-radius:50%;background:#BFC8D7}
 .cm-detail .cd-doc-dot.current{background:#16A37F;box-shadow:0 0 0 3px #DAF5EA}
 .cm-detail .cd-doc-type{font-weight:800;font-size:10px;border-radius:6px;background:#64748B;color:#fff;text-align:center;padding:5px 3px}
@@ -148,3 +148,8 @@
     gap: 8px;
   }
 }
+
+/* Letter subject column — keep the navy/gold detail design. */
+.cm-detail .cd-doc-desc{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cm-detail .cd-doc-desc-label{font-size:10px;font-weight:600;color:#6B7692}
+.cm-detail .cd-doc-main a{overflow-wrap:anywhere}
