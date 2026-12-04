@@ -100,7 +100,7 @@ function cmDetailV2(a,id){
     modal.querySelectorAll('[data-cd-panel]').forEach(p=>p.classList.toggle('on',p.dataset.cdPanel===k));modal.querySelector('.cd-body').scrollTop=0;
   });
   modal.querySelectorAll('#detailReport,[data-cd-report]').forEach(b=>b.onclick=()=>cmGenerateSingleActivityDocx(a));
-  modal.querySelector('#detailEdit')?.addEventListener('click',()=>{modal.classList.add('hidden');openForm(id);});
+  modal.querySelector('#detailEdit')?.addEventListener('click',()=>{window.cmAfNextTab=modal.querySelector('[data-cd-tab].on')?.dataset.cdTab||'info';modal.classList.add('hidden');openForm(id);});
   modal.querySelector('#detailDuplicate')?.addEventListener('click',()=>{modal.classList.add('hidden');cmAfDuplicate(id);});
   modal.querySelector('#detailDelete')?.addEventListener('click',()=>{modal.classList.add('hidden');openConfirmDelete(id);});
   modal.querySelector('#detailHistory')?.addEventListener('click',()=>{modal.classList.add('hidden');openActivityLog(id,{returnToDetail:true,activity:a});});

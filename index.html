@@ -14188,8 +14188,9 @@ function cmAfNumbered(field){
   const ta=field&&field.querySelector('textarea'),lab=field&&field.querySelector('label');if(!ta||ta.dataset.numbered)return;ta.dataset.numbered='1';
   const fire=()=>ta.dispatchEvent(new Event('input',{bubbles:true}));
   if(lab){lab.style.display='flex';lab.style.alignItems='center';lab.style.justifyContent='space-between';lab.style.gap='6px';
-    const b=document.createElement('button');b.type='button';b.className='pic-tool';b.style.cssText='padding:1px 8px;font-size:11px;line-height:18px;min-height:0';
-    b.textContent=(typeof uiText==='function'?uiText('1. Number','1. Nomori'):'1. Nomori');b.title=(typeof uiText==='function'?uiText('Turn each line into a numbered item','Jadikan setiap baris butir bernomor'):'Jadikan setiap baris butir bernomor');
+    const b=document.createElement('button');b.type='button';b.className='pic-tool';
+    b.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>';
+    const tip=(typeof uiText==='function'?uiText('Numbered list','Daftar Nomor'):'Daftar Nomor');b.title=tip;b.setAttribute('aria-label',tip);b.style.cssText='padding:3px 6px;line-height:0;min-height:0;display:inline-flex;align-items:center';
     b.onclick=()=>{ta.value=cmAfNumberLines(ta.value);fire();ta.focus();};lab.appendChild(b);}
   ta.addEventListener('keydown',e=>{
     if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
@@ -14600,7 +14601,8 @@ function cmAfAfterOpen(a){
     },true);
     document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&String(e.key).toLowerCase()==='s'){const m=document.getElementById('formModal');if(m&&!m.classList.contains('hidden')&&m.querySelector('.cm-af')){e.preventDefault();document.getElementById('submitForm')?.click();}}});
   }
-  cmAfGo('info');
+  // Buka di tab yang sedang dilihat pada detail aktivitas (Ubah Aktivitas), selain itu Info Utama.
+  {const k=window.cmAfNextTab;window.cmAfNextTab=null;cmAfGo(a&&k?k:'info');}
   // Titik awal (baseline) untuk penggabungan saat simpan: data activity tepat saat form dibuka.
   try{const src=a?(state.agendas.find(x=>x.id===a.id)||a):null;cmAfCtx.baseRecord=src?JSON.parse(JSON.stringify(src)):null;}catch(e){cmAfCtx.baseRecord=null;}
   cmAfCtx.baseObj=null;
@@ -21378,7 +21380,7 @@ waitForFirebaseAuthReady().then(cmTaskLoad);
 (function(){const nav=document.getElementById('tabNav');if(!nav)return;const show=()=>{if(window.innerWidth>640)return;const a=nav.querySelector('.tab-btn.active');if(a){const l=nav.scrollLeft+(a.getBoundingClientRect().left-nav.getBoundingClientRect().left)-(nav.clientWidth-a.offsetWidth)/2;nav.scrollTo({left:Math.max(0,l),behavior:'smooth'});}};nav.addEventListener('click',e=>{if(e.target.closest('.tab-btn'))setTimeout(show,60);});window.addEventListener('load',()=>setTimeout(show,400));})();
 </script>
 <script src="dcm-guide-header.js?v=261124-43"></script>
-<script src="dcm-detail-v2.js?v=261201-79"></script>
+<script src="dcm-detail-v2.js?v=261204-80"></script>
 <script src="dcm-info-icon.js?v=261124-01"></script>
 <link rel="stylesheet" href="dcm-iku-ipr.css?v=261126-01"><script src="dcm-iku-ipr.js?v=261126-01"></script>
 <script src="dcm-pusmantap-bridge.js?v=20261204-pic"></script>
