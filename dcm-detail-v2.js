@@ -102,7 +102,10 @@ function cmDetailV2(a,id){
     const rows=parseActivityFiles(a[key+'Files']).slice().reverse();
     const legacy=String(a[key+'Url']||'').trim(),num=String(a[key]||'').trim();
     if(legacy&&!rows.some(x=>x.url===legacy))rows.push({url:legacy,nomor:num,name:legacy,ket:'Data lama'});
-    if(!rows.length)return `<div class="cd-doc-empty"><b>${E(label)}</b><span>${/^[-–—]$/.test(num)?U('Not required','Tidak ada / tidak diperlukan'):num?E(num):U('No document yet','Belum ada dokumen atau tautan')}</span></div>`;
+    const header=`<div class="cd-doc-group-title"><b>${E(label)}</b><small>${rows.length} ${U('versions','versi')}</small><div class="cd-letter-tools">${can?`<button type="button" class="cd-letter-tool cd-letter-upload" data-cd-letter-upload="${key}" title="${E(U('Open the letter editor to add a new version','Buka editor surat untuk menambahkan versi baru'))}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></svg><span>${rows.length?U('Upload revision','Unggah revisi'):U('Upload','Unggah')}</span></button>`:''}<button type="button" class="cd-letter-tool" data-cd-letter-history="${key}" aria-expanded="false" aria-controls="cd-letter-history-${key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 4v8h8m1-5v5l3 2"/></svg><span>${U('History','Riwayat')}</span><span class="cd-letter-chevron" aria-hidden="true">⌄</span></button></div></div>`;
+    const history=content=>`<div class="cd-doc-history cd-letter-history" id="cd-letter-history-${key}" hidden>${content}</div>`;
+    const emptyHistory=`<div class="cd-letter-history-note">${U('No previous versions yet.','Belum ada versi sebelumnya.')}</div>`;
+    if(!rows.length)return `<div class="cd-doc-group">${header}<div class="cd-doc-empty"><span>${/^[-–—]$/.test(num)?U('Not required','Tidak ada / tidak diperlukan'):num?E(num):U('No document yet','Belum ada dokumen atau tautan')}</span></div>${history(emptyHistory)}</div>`;
     const one=(x,i)=>{
       const name=String(x.name||'').toLowerCase(),mime=String(x.mime||'').toLowerCase();
       const type=/\.pdf$/.test(name)||mime.includes('pdf')?'PDF':x.url&&!x.refId?'LINK':/\.(docx?|odt)$/.test(name)||mime.includes('word')?'DOC':/\.(xlsx?|csv)$/.test(name)?'XLS':'FILE';
@@ -116,7 +119,7 @@ function cmDetailV2(a,id){
       const action=att?`<a class="cd-doc-act" ${att} title="${U('Open or download','Buka atau unduh')}" aria-label="${U('Open or download','Buka atau unduh')}">${allowed?'↗':'↓'}</a>`:'';
       return `<div class="cd-doc-row"${metaAttr}><span class="cd-doc-dot ${i===0?'current':''}"></span><span class="cd-doc-type ${type.toLowerCase()}">${type}</span><div class="cd-doc-main">${att?`<a class="cd-doc-link" ${window.cmLetterPreviewAttrs({...x,url,nomor:savedNumber},key)}>${number}</a>`:`<b>${number}</b>`}<small>v${rows.length-i}${i===0?' · '+U('Latest','Terbaru'):''}</small></div><div class="cd-doc-desc"><small class="cd-doc-desc-label">${U(key==='undangan'?'Subject':'Assignment',key==='undangan'?'Hal':'Penugasan')}</small><span data-cd-letter-subject>${E(descr||U('Subject not entered','Hal belum diisi'))}</span></div><span class="cd-doc-date">${dt}</span><div class="cd-doc-actions">${action}</div></div>`;
     };
-    return `<div class="cd-doc-group"><div class="cd-doc-group-title"><b>${E(label)}</b><small>${rows.length} ${U('versions','versi')}</small></div>${one(rows[0],0)}${rows.length>1?`<details class="cd-doc-history"><summary>${U('Previous versions','Versi sebelumnya')} (${rows.length-1})</summary>${rows.slice(1).map((x,i)=>one(x,i+1)).join('')}</details>`:''}</div>`;
+    return `<div class="cd-doc-group">${header}${one(rows[0],0)}${history(rows.length>1?`<div class="cd-letter-history-note">${U('Previous versions','Versi sebelumnya')} (${rows.length-1})</div>${rows.slice(1).map((x,i)=>one(x,i+1)).join('')}`:emptyHistory)}</div>`;
   };
   const statusPanels=(!a.statusNeedsUpdate&&a.statusNorm==='Ongoing'&&can)?`<div class="status-update-panel ongoing"><div><b>${U('This activity is in progress.','Kegiatan sedang berlangsung.')}</b><div>${U('You may mark it completed early.','Dapat ditandai selesai lebih awal.')}</div></div><div><button type="button" class="btn btn-gold btn-sm" id="detailQuickComplete">${U('Mark completed','Tandai Selesai')}</button><button type="button" class="btn btn-outline btn-sm" id="detailQuickStatus">${U('Update status','Ubah Status')}</button></div></div>`:a.statusNeedsUpdate&&can?`<div class="status-update-panel"><div><b>${U('Update required','Perlu Pembaruan Status')}</b><div>${U('Activity time has passed. Confirm its status.','Waktu kegiatan telah berlalu. Konfirmasikan statusnya.')}</div></div><div><button type="button" class="btn btn-gold btn-sm" id="detailQuickComplete">${U('Mark completed','Tandai Selesai')}</button><button type="button" class="btn btn-outline btn-sm" id="detailQuickStatus">${U('Update status','Ubah Status')}</button></div></div>`:'';
   const badge=`<div class="cd-badges"><span class="status-badge" style="background:${a.layanan==='Yes'?'var(--blue-bg)':'var(--gold-100)'};color:${a.layanan==='Yes'?'var(--navy-700)':'#8A6A1B'}">${a.layanan==='Yes'?t('serviceBadgeCheck'):t('nonServiceBadge')}</span><span class="cat-badge" style="background:${cs.bg};color:${cs.fg}">${E(a.kategori)}</span><span class="status-badge" style="background:${ss.bg};color:${ss.fg}">${E(activityStatusLabel(a.statusNorm))}</span>${a.statusNeedsUpdate?`<span class="status-update-badge">${U('Needs update','Perlu Update')}</span>`:''}${eo?`<span class="eo-mini-badge">EO ${cmEoProgress(a.eoChecklist).done}/${cmEoProgress(a.eoChecklist).total}</span>`:''}</div>`;
@@ -188,6 +191,26 @@ function cmDetailV2(a,id){
     }
     if(!entry.descr&&meta.subject&&entry.key==='undangan')row.querySelector('[data-cd-letter-subject]').textContent=meta.subject;
   });
+  modal.querySelectorAll('[data-cd-letter-history]').forEach(btn=>btn.addEventListener('click',()=>{
+    const panel=modal.querySelector('#cd-letter-history-'+btn.dataset.cdLetterHistory);
+    if(!panel)return;
+    panel.hidden=!panel.hidden;
+    btn.setAttribute('aria-expanded',String(!panel.hidden));
+  }));
+  modal.querySelectorAll('[data-cd-letter-upload]').forEach(btn=>btn.addEventListener('click',()=>{
+    if(!cmCanMutate())return cmDenyMutation();
+    const key=btn.dataset.cdLetterUpload;
+    window.cmAfNextTab='info';
+    modal.classList.add('hidden');
+    openForm(id);
+    const slot=document.querySelector('#agendaForm [data-af-letter="'+key+'"]');
+    if(!slot){toast(U('Use Edit Activity to add the letter.','Gunakan Ubah Aktivitas untuk menambah surat.'),'info');return;}
+    if(typeof slot._afOpen==='function')slot._afOpen(true);
+    const number=slot.querySelector('[name="'+key+'"]');
+    const target=!number?.value||/^[-–—]$/.test(number.value.trim())?number:slot.querySelector('[data-af-ket]');
+    slot.scrollIntoView({block:'center',behavior:'auto'});
+    target?.focus({preventScroll:true});
+  }));
   modal.querySelectorAll('[data-cd-output]').forEach(host=>cmAfOutputBind(host,parseActivityFiles(a[host.dataset.cdOutput])));
   modal.querySelector('#closeDetail').onclick=()=>modal.classList.add('hidden');
   modal.querySelector('#detailCloseBottom').onclick=()=>modal.classList.add('hidden');

@@ -153,3 +153,17 @@
 .cm-detail .cd-doc-desc{display:flex;flex-direction:column;gap:2px;min-width:0}
 .cm-detail .cd-doc-desc-label{font-size:10px;font-weight:600;color:#6B7692}
 .cm-detail .cd-doc-main a{overflow-wrap:anywhere}
+
+/* DCM-85: compact upload and history controls; keep document columns unchanged. */
+.cm-detail .cd-doc-group-title{flex-wrap:wrap}
+.cm-detail .cd-letter-tools{display:flex;align-items:center;gap:5px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.cm-detail .cd-letter-tool{display:inline-flex;align-items:center;gap:5px;padding:4px 8px;min-height:26px;border:1px solid #D9E2F1;border-radius:7px;background:#fff;color:#173761;font:600 10.5px/1.2 inherit;font-family:inherit;font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.cm-detail .cd-letter-tool svg{width:13px;height:13px;flex:none}
+.cm-detail .cd-letter-upload{background:#FFF6DD;border-color:#E6D19B;color:#173761}
+.cm-detail .cd-letter-tool:hover,.cm-detail .cd-letter-tool[aria-expanded="true"]{background:#F7E7B9;border-color:#D8B85F}
+.cm-detail .cd-letter-tool:focus-visible{outline:2px solid #285A9A;outline-offset:2px}
+.cm-detail .cd-letter-chevron{font-size:13px;line-height:1;transition:transform .15s ease}
+.cm-detail .cd-letter-tool[aria-expanded="true"] .cd-letter-chevron{transform:rotate(180deg)}
+.cm-detail .cd-letter-history[hidden]{display:none!important}
+.cm-detail .cd-letter-history-note{margin:6px 0 4px;font-size:10.5px;color:#53627D;font-weight:600}
+@media(max-width:480px){.cm-detail .cd-letter-tools{margin-left:0;justify-content:flex-start}}
