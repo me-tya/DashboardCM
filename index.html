@@ -14177,6 +14177,31 @@ const CM_AF_ICONS={
 };
 function cmAfL(o){return currentLang==='id'?o.id:o.en;}
 function cmAfUser(){const u=window.fbAuth?.currentUser;return String(u?.displayName||'').trim()||String(getCurrentUserEmail?.()||'').split('@')[0]||'-';}
+/* Penomoran otomatis untuk textarea Kesimpulan (Ringkasan, Kendala, Tindak lanjut).
+   - Tombol "1. Nomori" mengubah setiap baris menjadi daftar bernomor (nomor/bullet lama dibuang).
+   - Enter pada baris bernomor otomatis menambah nomor berikutnya; Enter pada nomor kosong mengakhiri daftar.
+   - Saat keluar dari kolom, daftar yang sudah bernomor dirapikan ulang urutannya. */
+const CM_AF_NUM_RE=/^\s*(?:\d+[.)]|[-•*–])\s+/;
+function cmAfNumberLines(txt){let i=0;return String(txt||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>`${++i}. ${l.replace(CM_AF_NUM_RE,'')}`).join('\n');}
+function cmAfRenumber(txt){const lines=String(txt||'').split(/\r?\n/);const body=lines.filter(l=>l.trim());if(!body.length||!body.every(l=>/^\s*\d+[.)]\s/.test(l)))return txt;let i=0;return lines.filter(l=>l.trim()&&!/^\s*\d+[.)]\s*$/.test(l)).map(l=>l.replace(/^\s*\d+[.)]\s*/,()=>`${++i}. `)).join('\n');}
+function cmAfNumbered(field){
+  const ta=field&&field.querySelector('textarea'),lab=field&&field.querySelector('label');if(!ta||ta.dataset.numbered)return;ta.dataset.numbered='1';
+  const fire=()=>ta.dispatchEvent(new Event('input',{bubbles:true}));
+  if(lab){lab.style.display='flex';lab.style.alignItems='center';lab.style.justifyContent='space-between';lab.style.gap='6px';
+    const b=document.createElement('button');b.type='button';b.className='pic-tool';b.style.cssText='padding:1px 8px;font-size:11px;line-height:18px;min-height:0';
+    b.textContent=(typeof uiText==='function'?uiText('1. Number','1. Nomori'):'1. Nomori');b.title=(typeof uiText==='function'?uiText('Turn each line into a numbered item','Jadikan setiap baris butir bernomor'):'Jadikan setiap baris butir bernomor');
+    b.onclick=()=>{ta.value=cmAfNumberLines(ta.value);fire();ta.focus();};lab.appendChild(b);}
+  ta.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.shiftKey||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
+    const v=ta.value,pos=ta.selectionStart;if(pos!==ta.selectionEnd)return;
+    const st=v.lastIndexOf('\n',pos-1)+1,line=v.slice(st,pos),m=line.match(/^(\s*)(\d+)([.)])\s/);if(!m)return;
+    e.preventDefault();
+    if(!line.slice(m[0].length).trim()&&!v.slice(pos).split('\n')[0].trim()){ta.value=v.slice(0,st)+v.slice(pos);ta.selectionStart=ta.selectionEnd=st;fire();return;}
+    const ins='\n'+m[1]+(Number(m[2])+1)+m[3]+' ';ta.value=v.slice(0,pos)+ins+v.slice(pos);ta.selectionStart=ta.selectionEnd=pos+ins.length;fire();
+  });
+  ta.addEventListener('focus',()=>{if(!ta.value.trim()){ta.value='1. ';ta.selectionStart=ta.selectionEnd=3;}});
+  ta.addEventListener('blur',()=>{const v=ta.value;if(/^\s*1[.)]\s*$/.test(v)){ta.value='';fire();return;}const r=cmAfRenumber(v);if(r!==v){ta.value=r;fire();}});
+}
 function cmAfEl(html){const t=document.createElement('template');t.innerHTML=html.trim();return t.content.firstElementChild;}
 
 /* ---------- sanitizer catatan notula (HTML terbatas) ---------- */
@@ -14250,6 +14275,7 @@ function cmAfBuildLayout(modal,a){
   const kd=cmAfEl(`<div class="form-field"><label>${U('Obstacles','Kendala')}</label><textarea name="kendala" rows="5" placeholder="${U('Obstacles found (feeds the IPR “Kendala” column)','Kendala yang ditemui (masuk ke kolom Kendala IPR)')}"></textarea></div>`);
   const tl=cmAfEl(`<div class="form-field"><label>${U('Follow-up','Tindak lanjut')}</label><textarea name="tindakLanjut" rows="5" placeholder="${U('1. Action — owner, target date','1. Rencana aksi — pihak, target waktu')}"></textarea></div>`);
   rh.querySelector('textarea').value=String(a?.ringkasanHasil||'');kd.querySelector('textarea').value=String(a?.kendala||'');tl.querySelector('textarea').value=String(a?.tindakLanjut||'');
+  [rh,kd,tl].forEach(f=>cmAfNumbered(f));
   sec(P.res,5,U('Conclusion','Kesimpulan'),'',[row('af-g3',[rh,kd,tl])]);
   sec(P.res,6,U('Other outputs','Output Lainnya'),U('Other supporting activity outputs.','Bukti output kegiatan lainnya, bila ada.'),[cmAfOutputSlot('outputLainnyaFiles',a?.outputLainnyaFiles)],'af-nolab');
   // sisa field yang belum terpetakan → tetap di Info Utama (tidak ada yang hilang)
