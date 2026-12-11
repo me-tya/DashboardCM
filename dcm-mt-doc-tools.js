@@ -84,7 +84,7 @@ function placeBackupButton(button,filter){
  }
  // For every activity-backed tab, keep the Superadmin-only action on
  // the same compact first row, immediately to the right of Filter.
- if(['analytics','table','calendar','kanban','matrix'].includes(tab)){
+ if(['analytics','table','calendar','kanban','matrix','gallery'].includes(tab)){
   if(button.parentNode!==filter.parentNode||button.previousElementSibling!==filter)filter.after(button);
   return;
  }

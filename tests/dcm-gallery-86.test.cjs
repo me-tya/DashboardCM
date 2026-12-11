@@ -1,0 +1,17 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const html=fs.readFileSync('index.html','utf8'),js=fs.readFileSync('dcm-gallery.js','utf8'),css=fs.readFileSync('dcm-gallery.css','utf8');
+const guide=fs.readFileSync('dcm-guide-header.js','utf8'),iku=fs.readFileSync('dcm-iku-ipr.css','utf8');
+new (require('node:vm').Script)(js);
+assert.equal((css.match(/\{/g)||[]).length,(css.match(/\}/g)||[]).length,'Balanced CSS');
+const iM=html.indexOf('data-tab="matrix"'),iG=html.indexOf('data-tab="gallery"'),iR=html.indexOf('data-tab="ikuref"');
+assert(iM>0&&iM<iG&&iG<iR,'Gallery button sits between Matrix and Referensi IKU');
+assert(html.includes('id="tab-gallery"'),'Gallery panel exists');
+assert(/views=\['calendar','kanban','matrix','gallery','ikuref'\]/.test(guide),'Gallery is an Aktivitas sub-tab between Matrix and Referensi');
+assert(html.includes("else if (state.activeTab === 'gallery') window.DCMGallery?.render();"),'renderActiveTab routes gallery');
+assert((html.match(/'kanban','matrix','gallery','ikuref'/g)||[]).length===2,'Menu access lists include gallery');
+assert((html.match(/\['analytics','table','calendar','kanban','matrix','gallery'\]\.includes\(/g)||[]).length===5,'Gallery shares the activity search & filters');
+assert(html.includes('dcm-gallery.js?v=261211-86')&&html.includes('dcm-gallery.css?v=261211-86'),'Assets load');
+assert(js.includes('getFiltered()')&&js.includes('parseDokumentasi')&&js.includes('fetchDocImageDataUrl'),'Uses existing filtered data and image cache');
+assert(!/fbSetDoc|fbAddDoc|fbDeleteDoc|persist\(/.test(js),'Gallery is read-only');
+assert(iku.includes('#dcm-activity-view-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}'),'Sub-tab row fits six items');
+console.log('PASS: Gallery tab between Matrix and Referensi IKU, read-only, uses activity filters.');

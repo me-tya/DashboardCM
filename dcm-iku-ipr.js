@@ -55,7 +55,7 @@ const refsOf=a=>{let r=a&&a.ikuRefs;if(typeof r==='string'){try{r=JSON.parse(r)}
 const SKIP_ST=['Cancelled','Postponed','Not Attended'];
 const stOf=a=>a.statusNorm||(typeof normalizeStatus==='function'?normalizeStatus(a.status):'');
 const twOf=a=>{const m=+String(a.tglMulai||'').slice(5,7);return m?Math.ceil(m/3):1};
-function rerender(){try{if(state.activeTab==='ikuref')renderTab();else if(typeof configureContextToolbar==='function'&&['table','calendar','kanban','matrix','analytics'].includes(state.activeTab)){configureContextToolbar(state.activeTab)}}catch(e){}}
+function rerender(){try{if(state.activeTab==='ikuref')renderTab();else if(typeof configureContextToolbar==='function'&&['table','calendar','kanban','matrix','gallery','analytics'].includes(state.activeTab)){configureContextToolbar(state.activeTab)}}catch(e){}}
 
 /* ---------- modal ringan (di atas form aktivitas) ---------- */
 function modal(title,body,okLabel,onOk,o){o=o||{};const ov=document.createElement('div');ov.className='modal-overlay dcm-iku-ov';

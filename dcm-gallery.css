@@ -1,0 +1,66 @@
+/* Dashboard CM — Galeri Dokumentasi (DCM-86, 2026-12-11) */
+#tab-gallery{padding:12px 14px 16px}
+.dcm-gl-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;margin-bottom:12px;background:#fff;border:1px solid #DCE4EE;border-bottom:2px solid #D4AF43;border-radius:10px}
+.dcm-gl-stats{display:flex;gap:6px;flex-wrap:wrap}
+.dcm-gl-stat{display:inline-flex;align-items:baseline;gap:4px;padding:4px 10px;border-radius:999px;background:#EEF3FA;color:#465B7B;font-size:12px}
+.dcm-gl-stat b{font-size:14px;font-weight:800;color:#0E3066}
+.dcm-gl-stat.muted{background:#F5F6F8;color:#7A869A}.dcm-gl-stat.muted b{color:#7A869A}
+.dcm-gl-ctrl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dcm-gl-seg{display:inline-flex;padding:3px;gap:3px;background:#F1F4F9;border:1px solid #DCE4EE;border-radius:9px}
+.dcm-gl-seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#465B7B;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.dcm-gl-seg button.on{background:linear-gradient(135deg,#17477E,#0E3066);color:#fff;box-shadow:0 2px 5px rgba(11,42,91,.16)}
+.dcm-gl-sort{height:34px;padding:0 10px;border:1px solid #D9E2EF;border-radius:8px;background:#fff;font:inherit;font-size:12px;color:#26456D}
+.dcm-gl-groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px;align-items:start}
+.dcm-gl-card{background:#fff;border:1px solid #DCE4EE;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.dcm-gl-head{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dcm-gl-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px}
+.dcm-gl-date{font-weight:700;color:#6B7890}
+.dcm-gl-tag{padding:1px 7px;border-radius:6px;background:#EEF3FA;color:#26456D;font-weight:700;font-size:10.5px}
+.dcm-gl-n{margin-left:auto;color:#8A6D12;font-weight:800;font-size:11px}
+.dcm-gl-title{all:unset;cursor:pointer;font-size:13px;font-weight:800;color:#0B2447;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.dcm-gl-title:hover,.dcm-gl-title:focus-visible{color:#17477E;text-decoration:underline}
+.dcm-gl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+.dcm-gl-grid.all{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:8px}
+.dcm-gl-ph{position:relative;display:block;width:100%;aspect-ratio:4/3;padding:0;border:1px solid #DCE4EE;border-radius:8px;overflow:hidden;background:#F1F4F9;cursor:zoom-in}
+.dcm-gl-ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+.dcm-gl-ph:hover{border-color:#D4AF43}.dcm-gl-ph:hover img{transform:scale(1.04)}
+.dcm-gl-ph:focus-visible{outline:2px solid #D4AF43;outline-offset:2px}
+.dcm-gl-ph.err{cursor:default;background:#FDF0F0;border-color:#F0C9C9}
+.dcm-gl-cap{position:absolute;left:0;right:0;bottom:0;padding:14px 7px 5px;background:linear-gradient(transparent,rgba(8,24,52,.82));color:#fff;font-size:10.5px;font-weight:600;line-height:1.3;text-align:left}
+.dcm-gl-cap>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dcm-gl-spin{position:absolute;top:50%;left:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #C7D3E4;border-top-color:#17477E;border-radius:50%;animation:dcmGlSpin .8s linear infinite}
+.dcm-gl-spin.lg{position:static;display:block;width:34px;height:34px;margin:40px auto;border-color:rgba(255,255,255,.3);border-top-color:#fff}
+@keyframes dcmGlSpin{to{transform:rotate(360deg)}}
+.dcm-gl-x{position:absolute;inset:0;display:grid;place-items:center;color:#B42318;font-weight:800;font-size:18px}
+.dcm-gl-more{display:flex;justify-content:center;margin-top:14px}
+/* Lightbox */
+.dcm-gl-lb{position:fixed;inset:0;z-index:2000;background:rgba(6,16,36,.9);display:flex;align-items:center;justify-content:center;gap:10px;padding:16px}
+.dcm-gl-lb.hidden{display:none}
+.dcm-gl-lb-fig{margin:0;display:flex;flex-direction:column;align-items:center;gap:10px;max-width:min(1100px,86vw);min-width:0}
+.dcm-gl-lb-img img{max-width:min(1100px,86vw);max-height:74vh;border-radius:10px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.dcm-gl-lb-err{color:#FFD7D3;font-size:13px;padding:30px;text-align:center}
+.dcm-gl-lb-cap{color:#fff;text-align:center;max-width:100%}
+.dcm-gl-lb-t{font-size:14px;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.dcm-gl-lb-s{font-size:11.5px;opacity:.78;margin-top:3px;overflow-wrap:anywhere}
+.dcm-gl-lb-a{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.dcm-gl-lb-a .btn-outline{background:#fff;text-decoration:none}
+.dcm-gl-lb-a .hidden{display:none}
+.dcm-gl-lb-x{position:absolute;top:12px;right:16px;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.dcm-gl-lb-nav{flex:0 0 auto;width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.14);color:#fff;font-size:30px;line-height:1;cursor:pointer}
+.dcm-gl-lb-x:hover,.dcm-gl-lb-nav:hover{background:rgba(212,175,67,.85);color:#0B2447}
+.dcm-gl-lb-nav[hidden]{visibility:hidden;display:block}
+/* 6 sub-tab Aktivitas: di layar sempit tampil ikon saja agar tidak terpotong jadi satu huruf */
+@media (max-width:480px){#appMain #dcm-activity-view-tabs > button.dcm-activity-view-btn > span:not(.count-badge){display:none!important}#appMain #dcm-activity-view-tabs > button.dcm-activity-view-btn{padding:0 4px!important}}
+@media (max-width:640px){
+  #tab-gallery{padding:10px 8px 14px}
+  .dcm-gl-bar{flex-direction:column;align-items:stretch}
+  .dcm-gl-ctrl{justify-content:space-between}
+  .dcm-gl-groups{grid-template-columns:1fr}
+  .dcm-gl-grid{grid-template-columns:repeat(3,1fr)}
+  .dcm-gl-grid.all{grid-template-columns:repeat(2,1fr)}
+  .dcm-gl-lb{padding:8px;gap:4px}
+  .dcm-gl-lb-nav{position:absolute;bottom:14px;width:40px;height:40px}
+  .dcm-gl-lb-nav.prev{left:14px}.dcm-gl-lb-nav.next{right:14px}
+  .dcm-gl-lb-fig,.dcm-gl-lb-img img{max-width:96vw}
+  .dcm-gl-lb-img img{max-height:66vh}
+}

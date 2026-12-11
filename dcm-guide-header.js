@@ -19,6 +19,7 @@
     calendar:['Menyusun Activity berdasarkan tanggal dan jam untuk melihat agenda harian/bulanan serta kemungkinan benturan jadwal.','Ketepatan kalender bergantung pada tanggal dan waktu Activity; kalender tidak otomatis mengonfirmasi kehadiran peserta.'],
     kanban:['Mengelompokkan Activity yang sama ke kolom-kolom status agar pekerjaan tertunda, berjalan dan selesai mudah dibandingkan.','Pemindahan status harus mencerminkan realisasi; Workboard bukan basis data terpisah dari Activity.'],
     matrix:['Menghitung distribusi Activity dalam matriks menurut dimensi, periode dan filter yang dipilih; intensitas warna menggambarkan jumlah kegiatan.','Sel yang lebih gelap berarti aktivitas lebih banyak, bukan otomatis lebih efektif atau lebih penting.'],
+    gallery:['Menghimpun foto dokumentasi dari seluruh Activity yang lolos pencarian dan filter, per kegiatan atau sebagai satu galeri; klik foto untuk memperbesar dan berpindah antarfoto.','Galeri hanya menampilkan foto yang diunggah pada bagian Dokumentasi; tambah/hapus foto tetap melalui form Activity.'],
     knowledge:['Mengindeks materi strategi, tautan komunikasi, notula Activity, User Manual dan dokumen CM Reference Library untuk dicari dan digunakan sebagai rujukan.','Teks yang dapat dicari bergantung pada ekstraksi dokumen; periksa relevansi, versi, klasifikasi informasi dan hak akses sebelum memakai hasilnya.'],
     survey:['Change Readiness Assessment (CRA) mengukur kesiapan menerima perubahan melalui survei sesuai peran dan dimensi, kemudian mengolah skor, critical gate, gap, alasan nilai rendah dan rencana tindak lanjut.','CRA menunjukkan persepsi responden pada waktu ukur; hasil bergantung pada keterwakilan dan kecukupan sampel serta tidak otomatis membuktikan adopsi atau persetujuan implementasi.'],
     priority:['Menghitung skor pemeringkatan proyek transformasi dari kriteria berbobot dan data manfaat/kesiapan; scope membatasi proyek pembanding, sedangkan snapshot merekam peringkat untuk perbandingan waktu.','Skor menggunakan data dan bobot tersimpan; CRA/POSTER/jumlah pengguna yang kosong dapat diberi nilai netral. Hasil ranking bukan otomatis keputusan penetapan proyek Kementerian.'],
@@ -559,7 +560,7 @@
     if(!nav||!filter||document.getElementById('dcm-activity-view-tabs'))return;
     var agenda=nav.querySelector('button[data-tab="table"]');
     if(!agenda)return;
-    var views=['calendar','kanban','matrix','ikuref'];
+    var views=['calendar','kanban','matrix','gallery','ikuref'];
     var originals=views.map(function(k){return nav.querySelector('button[data-tab="'+k+'"]')});
     if(originals.some(function(el){return !el}))return;
     var tabs=document.createElement('nav');

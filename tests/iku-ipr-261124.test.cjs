@@ -24,7 +24,7 @@ test('Form: IKU di Klasifikasi, Tahapan WBS bagian 3, Hasil & Output, Generate L
 });
 test('Menu & filter: tab Referensi IKU, filter IKU, data-ipr-export',()=>{
  assert.match(html,/data-tab="ikuref"/);assert.match(html,/id="tab-ikuref"/);
- assert.match(fs.readFileSync('dcm-guide-header.js','utf8'),/views=\['calendar','kanban','matrix','ikuref'\]/);
+ assert.match(fs.readFileSync('dcm-guide-header.js','utf8'),/views=\['calendar','kanban','matrix','gallery','ikuref'\]/);
  assert.match(html,/DCMIKU\.matchFilter\(a,f\)/);assert.match(html,/<script src="dcm-iku-ipr\.js/);
 });
 test('DCMIKU: seed 2026, parser tempel, data IPR per TW (tanpa kegiatan batal)',()=>{

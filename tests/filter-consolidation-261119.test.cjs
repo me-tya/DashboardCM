@@ -9,7 +9,7 @@ test('WBS selectors live in the common top activity filter and not below the age
  assert.doesNotMatch(html,/class="wbs-filter-bar"/);
  assert.match(html,/function cmWbsFilterToolbar\(items\)/);
  assert.match(html,/class="wbs-summary"/);
- assert.match(html,/\['analytics','table','calendar','kanban','matrix'\]/);
+ assert.match(html,/\['analytics','table','calendar','kanban','matrix','gallery'\]/);
 });
 test('single Reset clears standard and WBS filters',()=>{
  assert.match(html,/wbsGroup:'ALL',wbsLevel4:'ALL',wbsLevel5:'ALL',wbsQuarter:'ALL',iku:'ALL'\};configureContextToolbar\(tab\)/);
