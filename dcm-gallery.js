@@ -89,7 +89,7 @@ function render(){
       body+='</div>'
           +(many?'<button type="button" class="dcm-gl-arr next" data-gl-arr="1" aria-label="'+esc(U('Next photos','Foto berikutnya'))+'">&#8250;</button>':'')
         +'</div>'
-        +'<footer class="dcm-gl-foot"><span class="dcm-gl-n">'+list.length+' '+U('photos','foto')+(many?' · '+U('swipe for more','geser untuk lainnya'):'')+'</span>'
+        +'<footer class="dcm-gl-foot"><span class="dcm-gl-n">'+list.length+' '+(list.length===1?U('photo','foto'):U('photos','foto'))+(many?' · '+U('swipe for more','geser untuk lainnya'):'')+'</span>'
           +'<button type="button" class="dcm-gl-all" data-gl-all="'+g+'">'+U('View all','Lihat semua')+' ('+list.length+')</button></footer>'
         +'</section>';
     }
