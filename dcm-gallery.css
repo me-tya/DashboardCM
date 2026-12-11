@@ -123,6 +123,14 @@ button.dcm-gl-stat{cursor:pointer}
 }
 /* Impor Foto Massal (DCM-88) */
 .dcm-gl-impbtn{white-space:nowrap}
+.dcm-gl-zipbtn{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;min-width:64px;justify-content:center}
+.dcm-gl-zipbtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.dcm-gl-zip-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.dcm-gl-zip-opt{display:flex;flex-direction:column;gap:4px;text-align:left;padding:14px;border:1px solid #DCE4EE;border-radius:10px;background:#fff;font:inherit;cursor:pointer}
+.dcm-gl-zip-opt b{font-size:13.5px;color:#0B2447}.dcm-gl-zip-opt span{font-size:12px;color:#6B7890;line-height:1.4}
+.dcm-gl-zip-opt:hover,.dcm-gl-zip-opt:focus-visible{border-color:#D4AF43;box-shadow:0 0 0 3px rgba(212,175,67,.2)}
+.dcm-gl-zip-note{font-size:11.5px;color:#6B7890;margin:10px 2px 0}
+@media (max-width:640px){.dcm-gl-zip-opts{grid-template-columns:1fr}}
 .dcm-gl-imp-ov .modal-box.dcm-gl-imp-box{max-width:920px;display:flex;flex-direction:column;overflow:hidden}
 .dcm-gl-imp-ov .modal-head h2{margin:0;font-size:17px}
 .dcm-gl-imp-sub{margin:3px 0 0;font-size:12px;color:#6B7890}

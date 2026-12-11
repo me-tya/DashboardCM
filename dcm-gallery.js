@@ -10,7 +10,7 @@
    daftar "belum ada foto" yang bisa ditindaklanjuti, foto sampul, ruang untuk tombol chat. */
 (function(){
 'use strict';
-if(window.DCMGallery&&window.DCMGallery._v>=89)return;
+if(window.DCMGallery&&window.DCMGallery._v>=90)return;
 
 var UI={view:'group',sort:'desc',limit:60,cards:18};
 var PAGE=60,CARD_PAGE=18,PER_CARD=3;
@@ -82,6 +82,7 @@ function render(){
         +'<option value="desc"'+(UI.sort==='desc'?' selected':'')+'>'+U('Newest first','Terbaru dulu')+'</option>'
         +'<option value="asc"'+(UI.sort==='asc'?' selected':'')+'>'+U('Oldest first','Terlama dulu')+'</option>'
       +'</select>'
+      +'<button type="button" class="btn btn-outline btn-sm dcm-gl-zipbtn" data-gl-zip title="'+esc(U('Download the photos shown (follows search & filters) as a ZIP with a list of activities','Unduh foto yang tampil (mengikuti pencarian & filter) sebagai ZIP beserta daftar kegiatannya'))+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>ZIP</button>'
       +(canEdit()?'<button type="button" class="btn btn-gold btn-sm dcm-gl-impbtn" data-gl-import title="'+esc(U('Upload many photos at once; they are matched to activities by the date taken','Unggah banyak foto sekaligus; dicocokkan ke kegiatan berdasarkan tanggal pengambilan'))+'">+ '+U('Import photos','Impor foto')+'</button>':'')
     +'</div></div>';
 
@@ -166,6 +167,7 @@ function wire(host){
   var s=host.querySelector('[data-gl-sort]');if(s)s.onchange=function(){UI.sort=s.value;UI.limit=PAGE;UI.cards=CARD_PAGE;render();};
   var ib=host.querySelector('[data-gl-import]');if(ib)ib.onclick=function(){window.DCMGalleryImport.start();};
   var ms=host.querySelector('[data-gl-missing]');if(ms)ms.onclick=openMissing;
+  var zb=host.querySelector('[data-gl-zip]');if(zb)zb.onclick=openZip;
   var m=host.querySelector('[data-gl-more]');if(m)m.onclick=function(){if(UI.view==='group')UI.cards+=CARD_PAGE;else UI.limit+=PAGE;render();};
   host.querySelectorAll('[data-gl-open]').forEach(function(b){b.onclick=function(e){if(e)e.preventDefault();if(typeof openDetail==='function')openDetail(b.dataset.glOpen);};});
   host.querySelectorAll('[data-gl-i]').forEach(function(b){b.onclick=function(){
@@ -292,7 +294,66 @@ function openMissing(){
   showSheet();
 }
 
-window.DCMGallery={render:render,close:closeLb,openMissing:openMissing,_state:UI,_missing:missing,_v:89};
+/* ---------- Unduh foto (ZIP) + daftar kegiatan (CSV) ---------- */
+var zipBusy=false;
+function slug(s,n){return String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^A-Za-z0-9 _-]+/g,' ').replace(/\s+/g,' ').trim().slice(0,n||60).trim().replace(/ /g,'_')||'x';}
+function csvCell(v){v=String(v==null?'':v).replace(/\r?\n/g,' ');return /[",;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}
+function unitType(a){try{return typeof getUnitType==='function'?(getUnitType(a.unitPemohon)||''):'';}catch(e){return '';}}
+function openZip(){
+  if(zipBusy){if(typeof toast==='function')toast(U('A ZIP is still being prepared…','ZIP masih disiapkan…'),'info');return;}
+  var acts=collect(),total=acts.reduce(function(n,x){return n+x.d.length;},0),light=acts.reduce(function(n,x){return n+Math.min(3,x.d.length);},0);
+  var el=allEl();sheetList=null;sheetAct=null;
+  el.querySelector('.dcm-gl-all-tt').innerHTML='<div class="dcm-gl-all-t">'+U('Download photos (ZIP)','Unduh foto (ZIP)')+'</div><div class="dcm-gl-all-s">'+acts.length+' '+U('activities · follows the active search & filters','kegiatan · mengikuti pencarian & filter aktif')+'</div>';
+  el.querySelector('.dcm-gl-all-bd').innerHTML='<div class="dcm-gl-zip-opts">'
+    +'<button type="button" class="dcm-gl-zip-opt" data-zip-mode="3"><b>'+U('Up to 3 per activity','Maks. 3 per kegiatan')+'</b><span>'+light+' '+U('photos · cover photo first · lighter, enough to pick representatives','foto · foto sampul diutamakan · lebih ringan, cukup untuk memilih perwakilan')+'</span></button>'
+    +'<button type="button" class="dcm-gl-zip-opt" data-zip-mode="all"><b>'+U('All photos','Semua foto')+'</b><span>'+total+' '+U('photos','foto')+'</span></button>'
+    +'</div><p class="dcm-gl-zip-note">'+U('The ZIP contains one folder per activity and daftar-kegiatan.csv (date, unit, unit type, category, program, activity, file).','ZIP berisi satu folder per kegiatan dan daftar-kegiatan.csv (tanggal, unit, jenis unit, kategori, program, kegiatan, file).')+'</p>';
+  el.querySelectorAll('[data-zip-mode]').forEach(function(b){b.onclick=function(){closeAll();buildZip(b.dataset.zipMode==='all'?0:3);};});
+  showSheet();
+}
+async function buildZip(max){
+  if(typeof JSZip!=='function'){if(typeof toast==='function')toast(U('ZIP library is not ready. Reload the page.','Library ZIP belum siap. Muat ulang halaman.'),'error');return;}
+  var acts=collect();if(!acts.length)return;
+  zipBusy=true;
+  var zip=new JSZip(),rowsCsv=[['no','tanggal_mulai','tanggal_selesai','unit','jenis_unit','kategori','program','kegiatan','status','pic','foto_ke','sampul','file'].join(',')];
+  var jobs=[],used={};
+  acts.forEach(function(x,ai){
+    var a=x.a,folder=slug((a.tglMulai||'0000-00-00')+'_'+(a.unitPemohon||'-')+'_'+(a.namaKegiatan||'-'),90);
+    if(used[folder])folder+='_'+(ai+1);used[folder]=1;
+    x.d.slice(0,max||x.d.length).forEach(function(d,k){
+      var file=folder+'/'+String(k+1).padStart(2,'0')+'_'+slug(String(d.name||'foto').replace(/\.[^.]+$/,''),40)+'.jpg';
+      jobs.push({a:a,d:d,k:k,file:file});
+    });
+  });
+  var done=0,fail=0,btn=document.querySelector('[data-gl-zip]');
+  function prog(){if(btn)btn.textContent=Math.round(done/jobs.length*100)+'%';}
+  prog();
+  var idx=0;
+  async function worker(){
+    while(idx<jobs.length){
+      var j=jobs[idx++],url=null;
+      try{url=await fetchDocImageDataUrl(j.d.refId);}catch(e){url=null;}
+      if(url&&url.indexOf('base64,')>0){zip.file(j.file,url.slice(url.indexOf('base64,')+7),{base64:true});j.ok=true;}else fail++;
+      done++;prog();
+    }
+  }
+  try{
+    await Promise.all([worker(),worker(),worker(),worker()]);
+    jobs.forEach(function(j,i){var a=j.a;rowsCsv.push([i+1,a.tglMulai,a.tglSelesai||a.tglMulai,a.unitPemohon,unitType(a),a.kategori,a.programTerkait,a.namaKegiatan,a.statusNorm||a.status,a.picTimCM,j.k+1,j.k===0?'ya':'',j.ok?j.file:'(gagal dimuat)'].map(csvCell).join(','));});
+    zip.file('daftar-kegiatan.csv','\ufeff'+rowsCsv.join('\r\n'));
+    var blob=await zip.generateAsync({type:'blob'});
+    var d=new Date(),name='Foto-Dokumentasi-CM_'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.zip';
+    var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove();},4000);
+    if(typeof toast==='function')toast(U((jobs.length-fail)+' photos downloaded.',(jobs.length-fail)+' foto diunduh.')+(fail?' '+U(fail+' could not be loaded.',fail+' gagal dimuat.'):''),fail?'info':'success');
+  }catch(e){
+    console.error('ZIP gagal',e);if(typeof toast==='function')toast(U('ZIP failed: ','ZIP gagal: ')+(e&&e.message||e),'error');
+  }finally{
+    zipBusy=false;if(btn)btn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>ZIP';
+  }
+}
+
+window.DCMGallery={render:render,close:closeLb,openMissing:openMissing,_state:UI,_missing:missing,_v:90,_buildZip:buildZip};
 function boot(){try{if(typeof state!=='undefined'&&state.activeTab==='gallery')render();}catch(e){}}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot,{once:true});else boot();
 })();
