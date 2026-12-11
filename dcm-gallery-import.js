@@ -12,6 +12,7 @@ if(window.DCMGalleryImport)return;
 var MAX_RAW=25*1024*1024;
 var rows=[];   // {id,file,url,date,src,cands,sel,dup,status,msg}
 var busy=false;
+var preset='';  // kegiatan tujuan bila impor dibuka dari kartu/daftar "belum ada foto"
 
 function U(en,id){return typeof uiText==='function'?uiText(en,id):id;}
 function esc(s){return typeof escapeHtml==='function'?escapeHtml(s):String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
@@ -100,9 +101,10 @@ function picker(){
     inp.addEventListener('change',function(){var fs=[].slice.call(inp.files||[]);inp.value='';if(fs.length)prepare(fs);});}
   return inp;
 }
-function start(){
+function start(opts){
   if(!canEdit()){if(typeof cmDenyMutation==='function')cmDenyMutation();return;}
   if(busy)return openModal();
+  preset=(opts&&opts.activityId)||'';
   picker().click();
 }
 async function prepare(files){
@@ -115,7 +117,9 @@ async function prepare(files){
     var ex=await readExifDate(f),nm=dateFromName(f.name),fl=dateFromFile(f);
     var date=ex||nm||fl,src=ex?'exif':nm?'name':fl?'file':'';
     var c=candidates(date);
-    var r={id:'r'+i,file:f,url:URL.createObjectURL(f),date:date,src:src,cands:c,sel:c.length===1?c[0].id:'',status:'',msg:''};
+    var pre=preset&&agendas().find(function(a){return a.id===preset;});
+    if(pre&&!c.some(function(a){return a.id===pre.id;}))c=[pre].concat(c);
+    var r={id:'r'+i,file:f,url:URL.createObjectURL(f),date:date,src:src,cands:c,sel:pre?pre.id:(c.length===1?c[0].id:''),status:'',msg:'',preset:!!pre};
     if(f.size>MAX_RAW){r.status='err';r.msg=U('File larger than 25 MB','File lebih dari 25 MB');r.sel='';}
     if(/\.(heic|heif)$/i.test(f.name||'')||/hei[cf]/i.test(f.type||'')){r.status='err';r.msg=U('HEIC is not supported by the browser — export as JPG first','HEIC belum didukung browser — ubah ke JPG dulu');r.sel='';}
     if(r.sel&&isDup(r,r.sel)){r.dupWarn=true;r.sel='';}
@@ -160,6 +164,7 @@ function rowState(r){
   if(r.status==='done')return ['done',U('Saved','Tersimpan')];
   if(r.status==='err')return ['err',r.msg||U('Failed','Gagal')];
   if(r.status==='up')return ['up',U('Uploading…','Mengunggah…')];
+  if(r.sel&&r.preset&&!isDup(r,r.sel)&&!candidates(r.date).some(function(a){return a.id===r.sel;}))return ['ok',U('Ready — chosen activity (photo date differs)','Siap — kegiatan yang dipilih (tanggal foto berbeda)')];
   if(r.sel){return isDup(r,r.sel)?['warn',U('Same file name already in this activity','Nama file sama sudah ada di kegiatan ini')]:['ok',U('Ready','Siap')];}
   if(r.dupWarn)return ['warn',U('Already uploaded to the matching activity — skipped','Sudah pernah diunggah ke kegiatan yang cocok — dilewati')];
   if(r.cands.length>1)return ['warn',r.cands.length+' '+U('activities on this date — choose one','kegiatan di tanggal ini — pilih salah satu')];
@@ -237,5 +242,23 @@ async function save(){
   draw();
 }
 
-window.DCMGalleryImport={start:start,canEdit:canEdit,_parseExif:parseExif,_dateFromName:dateFromName,_candidates:candidates};
+/* ---------- Foto sampul: pindahkan foto terpilih ke urutan pertama ---------- */
+async function setCover(actId,refId){
+  if(!canEdit()){if(typeof cmDenyMutation==='function')cmDenyMutation();return false;}
+  try{if(typeof cmAfFetchLatest==='function'){var latest=await cmAfFetchLatest(actId);if(latest){var li=state.agendas.findIndex(function(x){return x.id===actId;});if(li>-1)state.agendas[li]=latest;}}}catch(e){}
+  var idx=state.agendas.findIndex(function(x){return x.id===actId;});if(idx<0)return false;
+  var a=state.agendas[idx],list=parseDokumentasi(a.dokumentasi),k=list.findIndex(function(d){return d.refId===refId;});
+  if(k<=0)return k===0;
+  var item=list.splice(k,1)[0];list.unshift(item);
+  var prev=state.agendas[idx];
+  var merged=Object.assign({},a,{dokumentasi:JSON.stringify(list),updatedBy:(typeof getCurrentUserEmail==='function'&&getCurrentUserEmail())||null,updatedAt:new Date().toISOString()});
+  state.agendas[idx]=typeof preprocess==='function'?preprocess([merged])[0]:merged;
+  var ok=await persist();
+  if(!ok){state.agendas[idx]=prev;if(typeof toast==='function')toast(U('Cover not saved — not synced.','Sampul belum tersimpan — gagal sinkron.'),'error');return false;}
+  try{await cmActivityLogRecord(state.agendas[idx],'activity_edited',[U('Cover photo: ','Foto sampul: ')+(item.name||item.refId)],{category:'DOCUMENTATION'});}catch(e){}
+  if(typeof toast==='function')toast(U('Cover photo updated.','Foto sampul diperbarui.'),'success');
+  return true;
+}
+
+window.DCMGalleryImport={start:start,setCover:setCover,canEdit:canEdit,_parseExif:parseExif,_dateFromName:dateFromName,_candidates:candidates};
 })();

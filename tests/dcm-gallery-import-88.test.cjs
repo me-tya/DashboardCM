@@ -17,5 +17,5 @@ const b=jpeg('2026:09:15 10:22:11');assert.equal(I._parseExif(new DataView(b.buf
 assert(js.includes('uploadDocToFirestore(r.file,id)')&&js.includes('persist()')&&js.includes("'documentation_added'"),'Same upload, persist and audit path as the Activity form');
 assert(js.includes('cmCanMutate()'),'Only roles that can edit');
 assert(gal.includes('data-gl-import')&&gal.includes('DCMGalleryImport.canEdit()'),'Button only shown to editors');
-assert(html.indexOf('dcm-gallery-import.js?v=261211-88')>-1&&html.indexOf('dcm-gallery-import.js')<html.indexOf('dcm-gallery.js?v='),'Import script loads before gallery');
+assert(html.indexOf('dcm-gallery-import.js?v=261211-89')>-1&&html.indexOf('dcm-gallery-import.js')<html.indexOf('dcm-gallery.js?v='),'Import script loads before gallery');
 console.log('PASS: bulk photo import — EXIF/filename dates, matching hooks, editor-only, same save path.');
