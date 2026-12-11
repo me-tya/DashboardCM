@@ -55,6 +55,7 @@ function render(){
         +'<button type="button" data-gl-view="group" class="'+(UI.view==='group'?'on':'')+'">'+U('By activity','Per kegiatan')+'</button>'
         +'<button type="button" data-gl-view="all" class="'+(UI.view==='all'?'on':'')+'">'+U('All photos','Semua foto')+'</button>'
       +'</div>'
+      +(window.DCMGalleryImport&&window.DCMGalleryImport.canEdit()?'<button type="button" class="btn btn-gold btn-sm dcm-gl-impbtn" data-gl-import title="'+esc(U('Upload many photos at once; they are matched to activities by the date taken','Unggah banyak foto sekaligus; dicocokkan ke kegiatan berdasarkan tanggal pengambilan'))+'">+ '+U('Import photos','Impor foto')+'</button>':'')
       +'<select class="dcm-gl-sort" data-gl-sort aria-label="'+esc(U('Sort','Urutkan'))+'">'
         +'<option value="desc"'+(UI.sort==='desc'?' selected':'')+'>'+U('Newest first','Terbaru dulu')+'</option>'
         +'<option value="asc"'+(UI.sort==='asc'?' selected':'')+'>'+U('Oldest first','Terlama dulu')+'</option>'
@@ -132,6 +133,7 @@ function hydrate(host){
 function wire(host){
   host.querySelectorAll('[data-gl-view]').forEach(function(b){b.onclick=function(){UI.view=b.dataset.glView;UI.limit=PAGE;UI.cards=CARD_PAGE;render();};});
   var s=host.querySelector('[data-gl-sort]');if(s)s.onchange=function(){UI.sort=s.value;UI.limit=PAGE;UI.cards=CARD_PAGE;render();};
+  var ib=host.querySelector('[data-gl-import]');if(ib)ib.onclick=function(){window.DCMGalleryImport.start();};
   var m=host.querySelector('[data-gl-more]');if(m)m.onclick=function(){if(UI.view==='group')UI.cards+=CARD_PAGE;else UI.limit+=PAGE;render();};
   host.querySelectorAll('[data-gl-all]').forEach(function(b){b.onclick=function(){openAll(Number(b.dataset.glAll));};});
   host.querySelectorAll('.dcm-gl-strip-wrap.many').forEach(function(w){
