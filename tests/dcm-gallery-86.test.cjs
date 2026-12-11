@@ -10,7 +10,7 @@ assert(/views=\['calendar','kanban','matrix','gallery','ikuref'\]/.test(guide),'
 assert(html.includes("else if (state.activeTab === 'gallery') window.DCMGallery?.render();"),'renderActiveTab routes gallery');
 assert((html.match(/'kanban','matrix','gallery','ikuref'/g)||[]).length===2,'Menu access lists include gallery');
 assert((html.match(/\['analytics','table','calendar','kanban','matrix','gallery'\]\.includes\(/g)||[]).length===5,'Gallery shares the activity search & filters');
-assert(html.includes('dcm-gallery.js?v=261211-86')&&html.includes('dcm-gallery.css?v=261211-86'),'Assets load');
+assert(html.includes('dcm-gallery.js?v=261211-87')&&html.includes('dcm-gallery.css?v=261211-87'),'Assets load');
 assert(js.includes('getFiltered()')&&js.includes('parseDokumentasi')&&js.includes('fetchDocImageDataUrl'),'Uses existing filtered data and image cache');
 assert(!/fbSetDoc|fbAddDoc|fbDeleteDoc|persist\(/.test(js),'Gallery is read-only');
 assert(iku.includes('#dcm-activity-view-tabs{grid-template-columns:repeat(6,minmax(0,1fr))!important}'),'Sub-tab row fits six items');
