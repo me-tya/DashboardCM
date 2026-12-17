@@ -14371,29 +14371,58 @@ function cmAfVersionedEditor(host,field,hidden,ownerId){
   const meta=()=>{const ket=String(slot?.querySelector('[data-af-ket]')?.value||'').trim(),n=rows.length+(urlInput?.value?1:0);return {nomor:String(nomorInput?.value||'').trim(),hal:ket,ket:ket||(n?`${U('Revision','Revisi')} ${n}`:U('Initial','Awal')),tanggalSurat:String(slot?.querySelector('[data-af-tanggal]')?.value||''),by:cmAfUser(),at:new Date().toISOString()};};
   const list=()=>{const out=rows.map((x,i)=>({x,i}));if(String(urlInput?.value||'').trim())out.unshift({x:{url:urlInput.value.trim(),name:fileNameFromUrl(urlInput.value.trim())||urlInput.value.trim(),ket:U('Main link (earlier data)','Link utama (data lama)'),nomor:String(nomorInput?.value||'').trim()},i:-1});return out.reverse();};
   const fmt=iso=>iso?dayjs(iso).locale(currentLang).format('DD MMM YYYY HH.mm'):'';
+  // Only recover the latest letter. A late PDF result must never replace a manual edit or a new revision.
+  let generation=0,manual=false,previous=null;
+  const restorePrevious=()=>{
+    if(previous&&rows.at(-1)===previous.row)previous.row.nomor=previous.number;
+    previous=null;
+  };
+  const activityTitle=form.querySelector('[name="namaKegiatan"]');
+  const displayNo=(x,current)=>cmSavedLetterNumber(x,nomorInput?.value,current)
+    ||cmLetterKindNumber(x.name,key,true);
   const draw=()=>{
-    const L=list();
-    host.innerHTML=`<div class="af-vlist">${L.length?L.map((r,k)=>{const x=r.x,[ty,col]=cmAfFileType(x),cur=k===0,title=[x.nomor,x.ket].filter(Boolean).join(' — ')||x.name||'-';
-      if(editIdx===r.i)return `<div class="af-vr edit" data-i="${r.i}"><span class="dot ${cur?'cur':''}"></span><span class="ty" style="background:${col}">${ty}</span><div class="af-vr-edit">${r.i<0?`<input data-e-url value="${escapeHtml(x.url)}" placeholder="https://">`:`<input data-e-nomor value="${escapeHtml(x.nomor||'')}" placeholder="${U('Letter number','Nomor surat')}"><input data-e-ket value="${escapeHtml(x.ket||'')}" placeholder="${U('Subject / notes','Hal / keterangan')}"><input type="date" data-e-tanggal value="${escapeHtml(x.tanggalSurat||'')}" title="${U('Letter date','Tanggal surat')}">`}</div><div class="af-vr-acts"><button type="button" class="af-ib" data-v-save>✓</button><button type="button" class="af-ib" data-v-cancel>✕</button></div></div>`;
-      return `<div class="af-vr ${cur?'':'old'}" data-i="${r.i}"><span class="dot ${cur?'cur':''}"></span><span class="ty" style="background:${col}">${ty}</span><div class="af-vr-tx"><b><a ${window.cmLetterPreviewAttrs({...x,nomor:x.nomor||String(nomorInput?.value||'').trim()||x.name},key)}>${escapeHtml(title)}</a> <span class="vtag ${cur?'cur':''}">v${L.length-k}</span></b><small>${escapeHtml(x.name||x.url||'')}${x.by?' · '+escapeHtml(x.by):''}${x.at?' · '+escapeHtml(fmt(x.at)):''}</small></div><div class="af-vr-acts">${x.url?`<a class="af-ib" href="${escapeHtml(/^www\./i.test(x.url)?'https://'+x.url:x.url)}" target="_blank" rel="noopener" title="${U('Open','Buka')}">↗</a>`:`<a class="af-ib" href="#" data-generic-ref="${escapeHtml(x.refId)}" data-name="${escapeHtml(x.name||'file')}" title="${U('Download','Unduh')}">⤓</a>`}<button type="button" class="af-ib" data-v-edit title="${U('Edit','Ubah')}">✎</button><button type="button" class="af-ib danger" data-v-del title="${U('Remove','Hapus')}">🗑</button></div></div>`;}).join(''):`<div class="af-vempty">${U('No link or file yet. Use “＋ Link” or “Upload file”.','Belum ada link atau file. Gunakan “＋ Link” atau “Unggah file”.')}</div>`}</div><input type="file" data-file-input multiple class="hidden">`;
+    const L=list(),token=++generation,latest=L[0]?.x;
+    if(latest&&nomorInput&&!manual&&editIdx===null&&!/^[-–—]$/.test(nomorInput.value.trim())){
+      const saved=cmSavedLetterNumber(latest,nomorInput.value,true);
+      const before=nomorInput.value;
+      const apply=number=>{
+        if(!number||token!==generation||!host.isConnected||nomorInput.value!==before)return;
+        nomorInput.value=number;
+        if(L[0].i>=0){latest.nomor=number;sync();}
+      };
+      if(!saved){
+        const inferred=cmLetterKindNumber(latest.name,key,true);
+        if(inferred)apply(inferred);
+        else cmReadDetailLetterMetadata(latest,key).then(({number})=>{
+          if(number&&token===generation&&host.isConnected&&nomorInput.value===before){apply(number);draw();}
+        });
+      }else if(!before.trim())nomorInput.value=saved;
+    }
+    host.innerHTML=`<div class="af-vlist">${L.length?L.map((r,k)=>{const x=r.x,[ty,col]=cmAfFileType(x),cur=k===0,number=displayNo(x,cur),title=number||x.name||U('Number not entered','Nomor belum diisi');
+      if(editIdx===r.i)return `<div class="af-vr edit" data-i="${r.i}"><span class="dot ${cur?'cur':''}"></span><span class="ty" style="background:${col}">${ty}</span><div class="af-vr-edit">${r.i<0?`<input data-e-url value="${escapeHtml(x.url)}" placeholder="https://">`:`<input data-e-nomor value="${escapeHtml(number)}" placeholder="${U('Letter number','Nomor surat')}"><input data-e-ket value="${escapeHtml(x.ket||'')}" placeholder="${U('Subject / notes','Hal / keterangan')}"><input type="date" data-e-tanggal value="${escapeHtml(x.tanggalSurat||'')}" title="${U('Letter date','Tanggal surat')}">`}</div><div class="af-vr-acts"><button type="button" class="af-ib" data-v-save>✓</button><button type="button" class="af-ib" data-v-cancel>✕</button></div></div>`;
+      return `<div class="af-vr ${cur?'':'old'}" data-i="${r.i}"><span class="dot ${cur?'cur':''}"></span><span class="ty" style="background:${col}">${ty}</span><div class="af-vr-tx"><b><a ${window.cmLetterPreviewAttrs({...x,nomor:number||x.name},key)}>${escapeHtml(title)}</a> <span class="vtag ${cur?'cur':''}">v${L.length-k}</span></b><small>${escapeHtml(x.name||x.url||'')}${x.by?' · '+escapeHtml(x.by):''}${x.at?' · '+escapeHtml(fmt(x.at)):''}</small></div><div class="af-vr-acts">${x.url?`<a class="af-ib" href="${escapeHtml(/^www\./i.test(x.url)?'https://'+x.url:x.url)}" target="_blank" rel="noopener" title="${U('Open','Buka')}">↗</a>`:`<a class="af-ib" href="#" data-generic-ref="${escapeHtml(x.refId)}" data-name="${escapeHtml(x.name||'file')}" title="${U('Download','Unduh')}">⤓</a>`}<button type="button" class="af-ib" data-v-edit title="${U('Edit','Ubah')}">✎</button><button type="button" class="af-ib danger" data-v-del title="${U('Remove','Hapus')}">🗑</button></div></div>`;}).join(''):`<div class="af-vempty">${U('No link or file yet. Use “＋ Link” or “Upload file”.','Belum ada link atau file. Gunakan “＋ Link” atau “Unggah file”.')}</div>`}</div><input type="file" data-file-input multiple class="hidden">`;
     hydrateGenericActivityFiles(host).catch(()=>{});
     host.querySelectorAll('[data-generic-ref]').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')==='#')e.preventDefault();}));
     host.querySelectorAll('[data-v-edit]').forEach(b=>b.onclick=()=>{editIdx=Number(b.closest('.af-vr').dataset.i);draw();});
     host.querySelector('[data-v-cancel]')?.addEventListener('click',()=>{editIdx=null;draw();});
-    host.querySelector('[data-v-save]')?.addEventListener('click',()=>{const r=host.querySelector('.af-vr.edit'),i=Number(r.dataset.i);if(i<0){const u=r.querySelector('[data-e-url]').value.trim();if(u&&!isUrlLike(u)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');return;}urlInput.value=u;urlInput.dispatchEvent(new Event('input',{bubbles:true}));}else{rows[i]={...rows[i],nomor:r.querySelector('[data-e-nomor]').value.trim(),ket:r.querySelector('[data-e-ket]').value.trim(),hal:r.querySelector('[data-e-ket]').value.trim(),tanggalSurat:r.querySelector('[data-e-tanggal]').value};sync();}editIdx=null;draw();});
-    host.querySelectorAll('[data-v-del]').forEach(b=>b.onclick=async()=>{const i=Number(b.closest('.af-vr').dataset.i);if(!confirm(U('Remove this item?','Hapus item ini?')))return;if(i<0){urlInput.value='';urlInput.dispatchEvent(new Event('input',{bubbles:true}));draw();return;}const old=rows[i];rows.splice(i,1);sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));if(old?.refId)try{await deleteDocImage(old.refId)}catch(e){}});
+    host.querySelector('[data-v-save]')?.addEventListener('click',()=>{const r=host.querySelector('.af-vr.edit'),i=Number(r.dataset.i);if(i<0){const u=r.querySelector('[data-e-url]').value.trim();if(u&&!isUrlLike(u)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');return;}urlInput.value=u;urlInput.dispatchEvent(new Event('input',{bubbles:true}));}else{rows[i]={...rows[i],nomor:r.querySelector('[data-e-nomor]').value.trim(),ket:r.querySelector('[data-e-ket]').value.trim(),hal:r.querySelector('[data-e-ket]').value.trim(),tanggalSurat:r.querySelector('[data-e-tanggal]').value};if(i===rows.length-1&&nomorInput){previous=null;manual=true;nomorInput.value=rows[i].nomor;}sync();}editIdx=null;draw();});
+    host.querySelectorAll('[data-v-del]').forEach(b=>b.onclick=async()=>{const i=Number(b.closest('.af-vr').dataset.i);if(!confirm(U('Remove this item?','Hapus item ini?')))return;if(i<0){urlInput.value='';urlInput.dispatchEvent(new Event('input',{bubbles:true}));draw();return;}const old=rows[i];rows.splice(i,1);if(i===rows.length&&nomorInput){manual=false;nomorInput.value=rows.at(-1)?.nomor||'';}sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));if(old?.refId)try{await deleteDocImage(old.refId)}catch(e){}});
     host.querySelector('[data-file-input]').onchange=e=>{
       const files=[...e.target.files];if(!files.length)return;
       cmAfUploadFailures=[];
       const batch=(async()=>{
         for(const file of files){
           try{
-            const fileNo=(String(file.name||'').replace(/[_\s]+/g,'/').match(new RegExp(CM_UND_NO_RE.source,'i'))||[])[0]||'';
+            const fileNo=cmLetterKindNumber(file.name,key,true);
             const currentNo=String(nomorInput?.value||'').trim(),resolvedNo=fileNo||currentNo;
             if(rows.some(x=>x.name===file.name&&String(x.nomor||'').trim()===resolvedNo)&&!confirm(U('A file with this name and letter number already exists. Add it as a separate revision and keep the previous version?','Nama file dan nomor surat ini sudah ada. Tambahkan sebagai revisi baru dan pertahankan versi sebelumnya?')))continue;
             const up=await uploadGenericActivityFile(file,ownerId,CM_INVITATION_MAX_BYTES);
-            if(fileNo&&nomorInput&&fileNo!==currentNo){nomorInput.value=fileNo;nomorInput.dispatchEvent(new Event('input',{bubbles:true}));nomorInput.dispatchEvent(new Event('change',{bubbles:true}));}
-            rows.push({...up,...meta(),nomor:resolvedNo,size:file.size});
+            const detected=fileNo||(await cmReadDetailLetterMetadata(up,key)).number;
+            const edited=String(nomorInput?.value||'').trim();
+            const number=edited!==currentNo||manual?edited:detected||resolvedNo;
+            if(nomorInput)nomorInput.value=number;
+            restorePrevious();manual=false;
+            rows.push({...up,...meta(),nomor:number,size:file.size});
             sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));
             toast(U('File uploaded; save the activity to finalize.','File terunggah; simpan aktivitas untuk menyelesaikan.'),'success');
           }catch(err){
@@ -14407,18 +14436,29 @@ function cmAfVersionedEditor(host,field,hidden,ownerId){
       cmAfPendingUploads.add(batch);batch.finally(()=>cmAfPendingUploads.delete(batch));
     };
     // ringkasan di header slot
-    if(slot){const cnt=L.length,top=L[0]?.x;slot.querySelector('[data-af-h]').textContent=top?(top.hal||top.perihal||top.ket||'—'):'—';slot.querySelector('[data-af-date-title]').textContent=top?.tanggalSurat?U('Letter date','Tanggal'):top?.at?U('Uploaded','Diunggah'):U('Letter date','Tanggal');slot.querySelector('[data-af-date]').textContent=top?.tanggalSurat?dayjs(top.tanggalSurat).locale(currentLang).format('DD MMMM YYYY'):top?.at?dayjs(top.at).locale(currentLang).format('DD MMM YYYY'):'—';slot.querySelector('[data-af-cnt]').textContent=cnt?(cnt>1?`${cnt} ${U('versions','versi')}`:'1'):'';
-      slot.querySelector('[data-af-sum]').innerHTML=top?`<span class="vtag cur">${U('LATEST','TERBARU')}</span> <a ${window.cmLetterPreviewAttrs({...top,nomor:top.nomor||nomorInput?.value||top.name},key)}>${escapeHtml([top.nomor||nomorInput?.value||'',top.ket].filter(Boolean).join(' · ')||top.name||'')}</a> <span class="af-fchip">${cmAfFileType(top)[0]}</span>`:(/^[-–—]$/.test(String(nomorInput?.value||'').trim())?`<span class="vtag na">${U('NOT REQUIRED','TIDAK ADA')}</span> ${U('Marked as none / not required','Ditandai tidak ada / tidak diperlukan')}`:nomorInput?.value?escapeHtml(nomorInput.value):U('None yet','Belum ada'));
+    if(slot){const cnt=L.length,top=L[0]?.x,number=top&&displayNo(top,true);
+      const subject=top&&cmLetterDisplaySubject({namaKegiatan:activityTitle?.value},top,key,U);
+      slot.querySelector('[data-af-h]').textContent=subject||'—';slot.querySelector('[data-af-h]').title=subject||'';slot.querySelector('[data-af-date-title]').textContent=top?.tanggalSurat?U('Letter date','Tanggal'):top?.at?U('Uploaded','Diunggah'):U('Letter date','Tanggal');slot.querySelector('[data-af-date]').textContent=top?.tanggalSurat?dayjs(top.tanggalSurat).locale(currentLang).format('DD MMMM YYYY'):top?.at?dayjs(top.at).locale(currentLang).format('DD MMM YYYY'):'—';slot.querySelector('[data-af-cnt]').textContent=cnt?(cnt>1?`${cnt} ${U('versions','versi')}`:'1'):'';
+      slot.querySelector('[data-af-sum]').innerHTML=top?`<span class="vtag cur">${U('LATEST','TERBARU')}</span> <a ${window.cmLetterPreviewAttrs({...top,nomor:number||top.name},key)}>${escapeHtml(number||U('Number not entered','Nomor belum diisi'))}</a> <span class="af-fchip">${cmAfFileType(top)[0]}</span>`:(/^[-–—]$/.test(String(nomorInput?.value||'').trim())?`<span class="vtag na">${U('NOT REQUIRED','TIDAK ADA')}</span> ${U('Marked as none / not required','Ditandai tidak ada / tidak diperlukan')}`:nomorInput?.value?escapeHtml(nomorInput.value):U('None yet','Belum ada'));
       slot.classList.toggle('empty',!cnt&&!nomorInput?.value);slot.classList.toggle('has-file',cnt>0);}
   };
   if(slot){
-    slot.querySelector('[data-af-addlink]').onclick=()=>{const inp=slot.querySelector('[data-af-url]'),url=inp.value.trim();if(!isUrlLike(url)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');inp.focus();return;}const fixed=/^www\./i.test(url)?'https://'+url:url;rows.push({url:fixed,name:fileNameFromUrl(fixed),...meta()});inp.value='';const k=slot.querySelector('[data-af-ket]');if(k)k.value='';const d=slot.querySelector('[data-af-tanggal]');if(d)d.value='';sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));};
+    slot.querySelector('[data-af-addlink]').onclick=()=>{const inp=slot.querySelector('[data-af-url]'),url=inp.value.trim();if(!isUrlLike(url)){toast(U('Enter a valid URL.','Masukkan URL yang valid.'),'error');inp.focus();return;}const fixed=/^www\./i.test(url)?'https://'+url:url;restorePrevious();manual=false;rows.push({url:fixed,name:fileNameFromUrl(fixed),...meta()});inp.value='';const k=slot.querySelector('[data-af-ket]');if(k)k.value='';const d=slot.querySelector('[data-af-tanggal]');if(d)d.value='';sync();draw();hidden.dispatchEvent(new Event('change',{bubbles:true}));};
     slot.querySelector('[data-af-url]').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();slot.querySelector('[data-af-addlink]').click();}});
     slot.querySelector('[data-af-addfile]').onclick=()=>host.querySelector('[data-file-input]')?.click();
-    nomorInput?.addEventListener('input',draw);
+    nomorInput?.addEventListener('input',()=>{
+      manual=true;
+      const row=rows.at(-1),value=nomorInput.value.trim();
+      if(row&&!/^[-–—]$/.test(value)){
+        if(previous?.row!==row)previous={row,number:row.nomor};
+        row.nomor=value;sync();
+      }
+      draw();
+    });
+    if(key==='suratTugas')activityTitle?.addEventListener('change',draw);
   }
   draw();
-  host.cmSetRows=r=>{rows=Array.isArray(r)?r:[];sync();draw();};host.cmRowCount=()=>rows.length;host.cmRedraw=draw;
+  host.cmSetRows=r=>{previous=null;manual=false;rows=Array.isArray(r)?r:[];sync();draw();};host.cmRowCount=()=>rows.length;host.cmRedraw=draw;
 }
 
 /* ---------- editor checklist EO per tahap ---------- */
