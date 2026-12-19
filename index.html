@@ -5049,7 +5049,7 @@ async function cmSRApproveRun(id,opt,btn){
       catatan:[uiText('Submitted via Request Schedule','Diajukan melalui Ajukan Jadwal'),`${q.name||'-'} (${q.email||'-'}) · ${cmSRUnitText(r)}`,`${uiText('Support','Dukungan')}: ${r.support||'-'}`,r.altDate?`${uiText('Alternative schedule','Jadwal alternatif')}: ${cmSRAltText(r)}`:''].filter(Boolean).join('\n'),
       dokumentasi:dok,picTimCM:'',updatedBy:getCurrentUserEmail()||null,updatedAt:new Date().toISOString(),scheduleRequestId:id};
     obj.lokasiChannel=mode==='online'?obj.meetingLink:mode==='offline'?obj.meetingLocation:[obj.meetingLocation,obj.meetingLink].filter(Boolean).join('\n');
-    obj.id=uid('AGD');obj.no=state.agendas.length+1;
+    obj.id=uid('AGD');obj.no=cmNextAgendaNo();
     const saved=preprocess([obj])[0];state.agendas.push(saved);
     await persist();refreshAll();
     try{await cmActivityLogRecord(saved,'activity_created',[uiText('Created from a unit schedule request (Request Schedule).','Dibuat dari pengajuan jadwal unit (Ajukan Jadwal).'),`${uiText('Requester','Pemohon')}: ${q.name||'-'} · ${cmSRUnitText(r)}`,`Tanggal: ${date} ${start}–${end}`]);}catch(e){}
@@ -6610,10 +6610,35 @@ async function cmActivityReserveCodes(){
   })();
   try{return await cmActivityCodeJob;}finally{cmActivityCodeJob=null;}
 }
+/* Nomor urut "No" activity: selalu max+1 (bukan jumlah data + 1) agar tidak dobel setelah ada activity yang dihapus. */
+function cmNextAgendaNo(){return (state.agendas||[]).reduce((m,a)=>Math.max(m,Number(a&&a.no)||0),0)+1;}
+/* Perbaikan sekali jalan: lima "No" ganda di Master Agenda (selaras register Lampiran D, 19 Des 2026).
+   Hanya mengubah record yang masih memakai nomor lama, dengan nama & tanggal yang cocok,
+   dan hanya jika nomor tujuan belum dipakai activity lain. Aman dijalankan berulang. */
+const CM_AGENDA_NO_FIX_261219=[
+  {from:87,to:86,date:'2026-08-28',name:'rapat persiapan t-forum: sosialisasi collaboration tools'},
+  {from:91,to:90,date:'2026-09-03',name:'training of trainers modul mekanisme kerja'},
+  {from:103,to:107,date:'2026-09-30',name:'pembahasan rencana pengawasan tahun 2027'},
+  {from:114,to:133,date:'2026-10-13',name:'pembahasan rencana pengembangan sistem informasi'},
+  {from:136,to:93,date:'2026-10-21',name:'pembekalan aplikasi satu profkeu'}
+];
+function cmAgendaNoFix261219(){
+  const rows=state.agendas||[];if(!rows.length)return false;
+  const norm=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+  let changed=false;
+  for(const f of CM_AGENDA_NO_FIX_261219){
+    const hit=rows.find(a=>Number(a.no)===f.from&&a.tglMulai===f.date&&norm(a.namaKegiatan).startsWith(f.name));
+    if(!hit)continue;
+    if(rows.some(a=>a!==hit&&Number(a.no)===f.to)){console.warn('No fix skipped, target already used',f);continue;}
+    hit.no=f.to;changed=true;
+  }
+  return changed;
+}
 function cmActivityCodesBackfill(){
   if(!cmCanMutate()||!Array.isArray(state.agendas)||!state.agendas.length)return;
+  const noFixed=cmAgendaNoFix261219();
   cmActivityReserveCodes().then(changed=>{
-    if(changed)return persist().then(()=>{try{refreshAll();}catch(e){}});
+    if(changed||noFixed)return persist().then(()=>{try{refreshAll();}catch(e){}});
   }).catch(e=>console.warn('Activity number backfill skipped',e));
 }
 
@@ -15472,7 +15497,7 @@ async function submitForm(options={}) {
     // Show success only after Firebase confirms the write.
   } else {
     obj.id = uid('AGD');
-    obj.no = state.agendas.length + 1;
+    obj.no = cmNextAgendaNo();
     saved = preprocess([obj])[0];
     state.agendas.push(saved);
     // Show success only after Firebase confirms the write.
@@ -19245,7 +19270,7 @@ async function cmSendActionToActivityRun(s,a){
     delete cmSurveyState.actionCache[s.id];cmRenderActionContent(s.id);return;
   }
   const obj=preprocess([{
-    id:uid('AGD'),no:state.agendas.length+1,tglMulai:due,tglSelesai:due,
+    id:uid('AGD'),no:cmNextAgendaNo(),tglMulai:due,tglSelesai:due,
     namaKegiatan:cmActionActivityName({...a,actionNarrative:narrative}),layanan:'No',
     unitPemohon:cmSurveyUnitGuess(s),kategori:'T-Survey',programTerkait:s.systemName||s.title,
     tujuanOutput:narrative,picTimCM:pic,lokasiChannel:'',status:a.status==='Done'?'Done':'Scheduled',
