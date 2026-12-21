@@ -124,5 +124,36 @@ async function ordinaryDocx(kind,x){
   +par(dxR('Demikian kami sampaikan. Atas perhatian dan kerja sama Saudara, diucapkan terima kasih.'))+sig);
 }
 const oneYCount=B=>['tw','rapat','tempat','link','tujuan'].filter(k=>oneY(B,k)).length+B.rows.filter(r=>oneY(B,'tgl',r.id)||oneY(B,'jam',r.id)||oneY(B,'tl',r.id)).length;
-window.DCM_MT_DOC_ENGINE=Object.freeze({oneDocx,ordinaryDocx,ONE_RM,ONE_TUJUAN,ONE_DEF,ONE_LOGO,oneYCount,oneRange});
+async function minutesDocx(section){
+ await docZip();
+ const width=467.8;
+ function inline(node,opts={}){
+  if(node.nodeType===3)return dxR(node.textContent,opts);
+  if(node.tagName==='BR')return '<w:r><w:br/></w:r>';
+  const next={...opts};
+  if(['B','STRONG','TH'].includes(node.tagName))next.b=true;
+  if(['I','EM'].includes(node.tagName))next.i=true;
+  if(node.tagName==='U')next.u=true;
+  if(node.textContent==='Ditandatangani secara elektronik')Object.assign(next,{col:'808080',sz:10});
+  return Array.from(node.childNodes,n=>inline(n,next)).join('');
+ }
+ function block(n){
+  if(n.nodeType===3&&!n.textContent.trim())return '';
+  if(n.tagName==='TABLE'){
+   const count=Math.max(0,...Array.from(n.rows,r=>r.cells.length));
+   if(!count)return '';
+   const sig=count===2&&n.rows.length===1&&n.textContent.includes('Notulis');
+   const widths=count===4?[34,145,130,width-309]:Array(count).fill(width/count);
+   return dxP('',{line:sig?18:4,keep:true})+dxTbl(widths,Array.from(n.rows,r=>Array.from(r.cells,(cell,i)=>
+    dxCell(widths[i],dxP(inline(cell,{sz:sig?11:10}),{jc:sig||cell.tagName==='TH'?'center':'left',before:3,after:3,line:15}))
+   ).join('')),{grid:!sig,cant:true});
+  }
+  if(['UL','OL'].includes(n.tagName))return Array.from(n.children,(li,i)=>dxP(dxR(n.tagName==='OL'?(i+1)+'.  ':'•  ')+inline(li),{left:40,hang:16,line:15})).join('');
+  if(n.tagName==='DIV'&&n.querySelector('p,table,div,h3,h4,ol,ul'))return Array.from(n.childNodes,block).join('');
+  const heading=['H3','H4'].includes(n.tagName),title=heading&&n===section.firstElementChild;
+  return dxP(inline(n,{b:heading,sz:11}),{keep:heading,jc:title?'center':heading?'left':'both',left:n.tagName==='H3'?0:16,line:15,before:heading?10:3,after:title?6:0});
+ }
+ return dxPack(dxKop(width)+Array.from(section.childNodes,block).join(''));
+}
+window.DCM_MT_DOC_ENGINE=Object.freeze({minutesDocx,oneDocx,ordinaryDocx,ONE_RM,ONE_TUJUAN,ONE_DEF,ONE_LOGO,oneYCount,oneRange});
 })();
