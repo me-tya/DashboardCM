@@ -61,6 +61,11 @@ window.cmTpLiveSend=()=>send(false);
 /* Read-only roster for the PIC picker: names placed on the Tim Pusmantap board
    (cfg-kp.pt = tim utama, cfg-kp.ptx = tim tambahan), excluding inactive profiles.
    team omitted → every placed, active person. */
+/* Read-only board documents for the PIC profile panel (dcm-pic-profile.js). */
+window.cmTpDocs=function(){
+ if(mtState&&Array.isArray(mtState.docs)&&mtState.docs.length)return mtState.docs;
+ try{return normalMt(JSON.parse(localStorage.getItem(KEY_MT)||'{}')).docs}catch(e){return []}
+};
 window.cmTpBoardNames=function(team){
  let st=mtState;
  if(!st||!Array.isArray(st.docs)||!st.docs.length){try{st=normalMt(JSON.parse(localStorage.getItem(KEY_MT)||'{}'))}catch(e){st={docs:[],ui:{}}}}
