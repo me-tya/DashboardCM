@@ -37,7 +37,7 @@
   } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
   import {
     getFirestore, doc, setDoc, getDoc, deleteDoc, onSnapshot,
-    collection, addDoc, getDocs, updateDoc, query, where, orderBy, serverTimestamp, writeBatch, runTransaction
+    collection, addDoc, getDocs, updateDoc, query, where, orderBy, serverTimestamp, writeBatch, runTransaction, getDocFromServer
   } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -61,6 +61,7 @@
   window.fbDb = db;
   window.fbDoc = doc;
   window.fbWriteBatch = writeBatch;
+  window.fbGetDocFromServer = getDocFromServer;
   window.fbRunTransaction = runTransaction;
   window.fbSetDoc = setDoc;
   window.fbGetDoc = getDoc;
@@ -3533,6 +3534,7 @@ async function cmLblLoad(){
 }
 setTimeout(cmLblLoad,0);
 async function cmLblSave(items){
+  if(!cmCanManageReferences())return false;
  const clean={};Object.entries(items).forEach(([k,o])=>{const id=String(o?.id||'').trim(),en=String(o?.en||'').trim();if(id||en)clean[k]={id,en};});
  CM_LBL_OV=clean;try{localStorage.setItem('cm_labels_v1',JSON.stringify({items:clean}));}catch(e){}cmLblRebuild();cmLblRefreshUi();
  try{await window.fbSetDoc(window.fbDoc(window.fbDb,'cmPublicConfig','labels'),{items:clean,updatedAt:new Date().toISOString(),updatedBy:getCurrentUserEmail()||''});return true;}
@@ -4427,6 +4429,109 @@ const CM_SUPERADMIN_EMAILS=new Set([
   'atitya@kemenkeu.go.id',
   'atitya.pritasari@gmail.com'
 ]);
+// Admin uses the existing CMO/PMO operational permissions. Only the server registry grants delegation.
+const CM_DELEGATE_KEY='cm_role_delegates_v1';
+const cmUserKeys=new Map([['cmo',CM_ROLE_ADMIN_OVERRIDES_KEY],['pmo',CM_ROLE_PMO_KEY],['viewer',CM_ROLE_VIEWER_KEY]]);
+const cmRegistryKeys=new Set([CM_DELEGATE_KEY,...cmUserKeys.values()]);
+let cmDelegates=[],cmDelegateOwner='',cmDelegateUnsub;
+function cmIsDelegate(){
+  const email=cmCurrentAuthEmail();
+  return !!email&&cmDelegateOwner===email&&cmDelegates.includes(email)&&!CM_SUPERADMIN_EMAILS.has(email);
+}
+function cmRegistryRows(snapshot){
+  if(!snapshot.exists())return [];
+  const rows=JSON.parse(snapshot.data().value);
+  if(!Array.isArray(rows))throw Error('Invalid registry');
+  return rows;
+}
+async function cmLoadDelegates(){
+  const email=cmCurrentAuthEmail();
+  if(!email||email!==cmDelegateOwner){
+    cmDelegateUnsub?.();cmDelegateUnsub=null;
+    cmDelegates=[];cmDelegateOwner='';
+  }
+  if(!email||cmDelegateOwner===email||!window.fbDb)return;
+  try{
+    const snap=await window.fbGetDocFromServer(window.fbDoc(window.fbDb,'dashboard',CM_DELEGATE_KEY));
+    if(email!==cmCurrentAuthEmail())return;
+    cmDelegates=cmRegistryRows(snap).map(cmNormEmail).filter(Boolean);
+    cmDelegateOwner=email;
+    cmDelegateUnsub?.();
+    const refresh=list=>{
+      if(email!==cmCurrentAuthEmail()||cmDelegateOwner!==email)return;
+      const was=cmIsDelegate();
+      cmDelegates=list;
+      if(was!==cmIsDelegate())cmApplyRoleUi(cmResolveAccessRole());
+    };
+    cmDelegateUnsub=window.fbOnSnapshot?.(window.fbDoc(window.fbDb,'dashboard',CM_DELEGATE_KEY),snapshot=>{
+      if(snapshot.metadata?.fromCache)return;
+      try{refresh(cmRegistryRows(snapshot).map(cmNormEmail).filter(Boolean));}catch{refresh([]);}
+    },()=>refresh([]));
+  }catch(e){console.warn('Admin registry unavailable',e.code);}
+}
+async function cmChangeMembership(role,input,remove=false){
+  const email=cmNormEmail(input),actor=cmCurrentAuthEmail();
+  const manage=role==='delegate',key=manage?CM_DELEGATE_KEY:cmUserKeys.get(role);
+  const denied=uiText('Access denied.','Akses ditolak.');
+  if(!actor||!key||(!manage&&remove)||(manage?!cmCanManageReferences():!cmIsDelegate()))throw Error(denied);
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)||CM_SUPERADMIN_EMAILS.has(email)||actor===email)
+    throw Error(uiText('Use a valid email for another user.','Gunakan email valid milik pengguna lain.'));
+  const ref=k=>window.fbDoc(window.fbDb,'dashboard',k);
+  const rows=await window.fbRunTransaction(window.fbDb,async tx=>{
+    const admins=cmRegistryRows(await tx.get(ref(CM_DELEGATE_KEY))).map(cmNormEmail);
+    if(actor!==cmCurrentAuthEmail()||(manage?!cmCanManageReferences():!admins.includes(actor)))throw Error(denied);
+    let current=admins;
+    if(!manage){
+      const lists=new Map();
+      for(const k of cmUserKeys.values())lists.set(k,cmRegistryRows(await tx.get(ref(k))));
+      if(cmTeamAdminEmails().has(email)||admins.includes(email)||[...lists.values()].some(list=>list.some(v=>cmNormEmail(v?.email||v)===email)))
+        throw Error(uiText('This account already has access.','Akun ini sudah memiliki akses.'));
+      current=lists.get(key);
+    }else if(admins.includes(email)!==remove)throw Error(uiText('Check the Admin list.','Periksa kembali daftar Admin.'));
+    const next=remove?current.filter(e=>e!==email):current.concat(role==='cmo'||manage?email:{email,note:''});
+    if(actor!==cmCurrentAuthEmail())throw Error(denied);
+    tx.set(ref(key),{value:JSON.stringify(next),updatedAt:new Date().toISOString()},{merge:true});
+    return next;
+  });
+  if(manage&&actor===cmCurrentAuthEmail()){cmDelegates=rows;cmDelegateOwner=actor;}
+}
+function cmBindMembership(root,manage){
+  const form=root.querySelector('form'),msg=root.querySelector('[role="status"]');
+  async function submit(email,remove){
+    if(form.dataset.busy)return;
+    form.dataset.busy='1';
+    root.querySelectorAll('button,input,select').forEach(b=>b.disabled=true);
+    msg.textContent=uiText('Saving…','Menyimpan…');
+    try{
+      await cmChangeMembership(manage?'delegate':form.elements.kind.value,email,remove);
+      if(manage){cmRenderAccessPanel();return;}
+      form.reset();
+      msg.textContent=uiText('Access granted to ','Akses berhasil diberikan kepada ')+cmNormEmail(email);
+    }catch(e){msg.textContent=e.code?uiText('Save failed. Check Firebase access.','Gagal menyimpan. Periksa akses Firebase.'):e.message;}
+    finally{delete form.dataset.busy;root.querySelectorAll('button,input,select').forEach(b=>b.disabled=false);}
+  }
+  form.onsubmit=e=>{e.preventDefault();submit(form.elements.email.value,false);};
+  root.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=()=>{
+    if(confirm('Cabut peran Admin dari '+b.dataset.revoke+'?'))submit(b.dataset.revoke,true);
+  });
+}
+function cmOpenAddUser(){
+  if(!cmIsDelegate())return cmDenyReference();
+  cmCloseAccessPanel();
+  const host=document.createElement('div');
+  host.id='cmAccessPanel';host.className='modal-overlay cm-ap-overlay';
+  host.innerHTML=`<div class="modal-box cm-ap-box" style="max-width:580px!important;height:auto!important" role="dialog" aria-modal="true" aria-labelledby="cmApTitle">
+    <div class="cm-ap-head"><h2 id="cmApTitle">${uiText('Add user','Tambah Pengguna')}</h2><button class="modal-close" aria-label="Tutup">&times;</button></div>
+    <div class="cm-ap-body"><form class="cm-ap-add"><input style="min-width:145px" type="email" name="email" required placeholder="Email Google" aria-label="Email Google">
+      <select name="kind" aria-label="Role" style="font-family:inherit;font-size:13px;border:1px solid #D6DCEA;border-radius:10px;padding:8px">
+        <option value="viewer">${uiText('Viewer','Pembaca')}</option><option value="cmo">CMO Pusat</option><option value="pmo">PMO Pusat</option>
+      </select><button class="btn btn-gold btn-sm">${uiText('Add','Tambah')}</button></form>
+      <div class="cm-ap-note" role="status"></div></div></div>`;
+  document.body.appendChild(host);
+  host.querySelector('button').onclick=cmCloseAccessPanel;
+  cmBindMembership(host.querySelector('.cm-ap-body'),false);
+  host.querySelector('input').focus();
+}
 let cmRoleAdminOverrides=[];
 let cmRoleViewers=[]; // [{email,note}]
 function cmNormViewerList(x){
@@ -4456,21 +4561,20 @@ function cmTeamAdminEmails(){
 }
 function cmResolveAccessRole(){
   if(!isLoggedIn())return CM_ROLE_PUBLIC_GUEST;
-  const email=cmCurrentAuthEmail(), name=cmCurrentAuthName();
-  // Atitya is the protected bootstrap Superadmin. Two common official-address forms are accepted.
-  // As a fallback, the exact display name is accepted only for a Kemenkeu account.
-  if(CM_SUPERADMIN_EMAILS.has(email)||(name==='atitya pritasari'&&/@kemenkeu\.go\.id$/.test(email)))return CM_ROLE_SUPERADMIN;
-  if(cmRoleAdminOverrides.map(cmNormEmail).includes(email)||cmTeamAdminEmails().has(email)||cmPmoEmails().includes(email))return CM_ROLE_ADMIN;
+  const email=cmCurrentAuthEmail();
+  // A display name cannot grant configuration access.
+  if(CM_SUPERADMIN_EMAILS.has(email))return CM_ROLE_SUPERADMIN;
+  if(cmIsDelegate()||cmRoleAdminOverrides.map(cmNormEmail).includes(email)||cmTeamAdminEmails().has(email)||cmPmoEmails().includes(email))return CM_ROLE_ADMIN;
   if(cmViewerEmails().includes(email))return CM_ROLE_VIEWER;
   return CM_ROLE_GUEST_LOGIN;
 }
 function cmGetAccessRole(){return document.documentElement.dataset.role||cmResolveAccessRole();}
 function cmCanMutate(){const r=cmGetAccessRole();return r===CM_ROLE_SUPERADMIN||r===CM_ROLE_ADMIN;}
-function cmCanManageReferences(){return cmGetAccessRole()===CM_ROLE_SUPERADMIN;}
+function cmCanManageReferences(){return cmResolveAccessRole()===CM_ROLE_SUPERADMIN;}
 // Baca data internal (notula, referensi) + buat laporan/ekspor: Superadmin, CMO Pusat, Pembaca.
 function cmCanReport(){const r=cmGetAccessRole();return r===CM_ROLE_SUPERADMIN||r===CM_ROLE_ADMIN||r===CM_ROLE_VIEWER;}
 function cmRoleLabel(role){
-  return role===CM_ROLE_SUPERADMIN?'SUPERADMIN':role===CM_ROLE_ADMIN?(cmIsPmoUser()?'PMO PUSAT':'CMO PUSAT'):role===CM_ROLE_VIEWER?uiText('VIEWER · READ & REPORT','PEMBACA · LIHAT & LAPORAN'):uiText('GUEST · VIEW ONLY','TAMU · MODE LIHAT');
+  return role===CM_ROLE_SUPERADMIN?'SUPERADMIN':role===CM_ROLE_ADMIN?(cmIsDelegate()?'ADMIN':cmIsPmoUser()?'PMO PUSAT':'CMO PUSAT'):role===CM_ROLE_VIEWER?uiText('VIEWER · READ & REPORT','PEMBACA · LIHAT & LAPORAN'):uiText('GUEST · VIEW ONLY','TAMU · MODE LIHAT');
 }
 const CM_MENU_TABS=['analytics','table','tasks','calendar','kanban','matrix','gallery','ikuref','knowledge','survey','priority','contact','resource','pusmantap'];
 var cmMenuCfg=(()=>{try{return JSON.parse(localStorage.getItem('cm_menu_cfg_v1')||'{}')||{};}catch(e){return {};}})();
@@ -4548,9 +4652,17 @@ function cmApplyRoleUi(role){
   document.getElementById('cmEditDashboardTitle')?.classList.toggle('hidden',role!==CM_ROLE_SUPERADMIN);
   document.documentElement.dataset.access=role;
   const badge=document.getElementById('cmRoleBadge');
-  if(badge){badge.textContent=cmRoleLabel(role);badge.className=`cm-role-badge ${role}${role===CM_ROLE_ADMIN&&cmIsPmoUser()?' pmo':''}`;}
+  if(badge){badge.textContent=cmRoleLabel(role);badge.className=`cm-role-badge ${role}${role===CM_ROLE_ADMIN&&!cmIsDelegate()&&cmIsPmoUser()?' pmo':''}`;}
   const accessBtn=document.getElementById('btnAccessAdmin');
-  if(accessBtn)accessBtn.classList.toggle('hidden',role!==CM_ROLE_SUPERADMIN);
+  const delegated=role===CM_ROLE_ADMIN&&cmIsDelegate();
+  if(accessBtn){
+    accessBtn.classList.toggle('hidden',role!==CM_ROLE_SUPERADMIN&&!delegated);
+    const label=delegated?uiText('Add user','Tambah Pengguna'):uiText('Settings','Pengaturan');
+    accessBtn.title=label;accessBtn.setAttribute('aria-label',label);
+    if(accessBtn.lastChild?.nodeType===3)accessBtn.lastChild.textContent=' '+label;
+  }
+  const panel=document.getElementById('cmAccessPanel');
+  if(panel&&(panel.querySelector('[data-ap-tab]')?role!==CM_ROLE_SUPERADMIN:!delegated))cmCloseAccessPanel();
   if(typeof cmSRRoleChanged==='function')setTimeout(cmSRRoleChanged,0);
   const allowed=cmAllowedTabsForRole(role);
   document.querySelectorAll('.tab-btn[data-tab]').forEach(b=>b.classList.toggle('hidden',!allowed.has(b.dataset.tab)));
@@ -4569,6 +4681,7 @@ function cmApplyRoleUi(role){
 }
 window.cmRefreshAccessRole=async function(){
   await cmLoadRoleOverrides();
+  await cmLoadDelegates();
   const role=cmResolveAccessRole();
   cmApplyRoleUi(role);
   if(typeof renderActiveTab==='function'&&typeof state!=='undefined')renderActiveTab();
@@ -5239,6 +5352,7 @@ async function cmGateLoadCfg(){
     cmGateCfg=snap.exists()?(snap.data()||{}):{};cmGateCacheCfg();cmGateRerender();}catch(e){console.warn('Gate config not readable (check Firestore rules for cmPublicConfig).',e?.code||e);}
 }
 async function cmGateSaveCfg(patch){
+  if(!cmCanManageReferences())throw Error('Access denied');
   const next=Object.assign({},cmGateCfg,patch,{updatedAt:new Date().toISOString()});
   if(!window.fbDb||!window.fbSetDoc)throw new Error('Firestore belum siap.');
   await window.fbSetDoc(window.fbDoc(window.fbDb,'cmPublicConfig','gate'),next);
@@ -5786,7 +5900,7 @@ function cmAccessSessionId(){
 }
 function cmAccessRoleKey(){
   const r=cmGetAccessRole();
-  return r===CM_ROLE_SUPERADMIN?'superadmin':r===CM_ROLE_ADMIN?(cmIsPmoUser()?'pmo':'cmo'):r===CM_ROLE_VIEWER?'pembaca':'tamu';
+  return r===CM_ROLE_SUPERADMIN?'superadmin':r===CM_ROLE_ADMIN?(cmIsDelegate()?'admin':cmIsPmoUser()?'pmo':'cmo'):r===CM_ROLE_VIEWER?'pembaca':'tamu';
 }
 async function cmAccessWrite(kind,menu){
   const u=window.fbAuth?.currentUser;
@@ -5799,7 +5913,7 @@ async function cmAccessWrite(kind,menu){
   try{await window.fbAddDoc(window.fbCollection(window.fbDb,CM_ACCESS_COL),payload);return true;}
   catch(e){
     // Bila aturan Firestore lama hanya menerima tamu/cmo/superadmin, catat Pembaca sebagai tamu.
-    if(payload.role==='pmo'){try{await window.fbAddDoc(window.fbCollection(window.fbDb,CM_ACCESS_COL),{...payload,role:'cmo'});return true;}catch(_){}}
+    if(payload.role==='pmo'||payload.role==='admin'){try{await window.fbAddDoc(window.fbCollection(window.fbDb,CM_ACCESS_COL),{...payload,role:'cmo'});return true;}catch(_){}}
     if(payload.role==='pembaca'){try{await window.fbAddDoc(window.fbCollection(window.fbDb,CM_ACCESS_COL),{...payload,role:'tamu'});return true;}catch(_){}}
     if(!cmAccessWarned){cmAccessWarned=true;console.warn('Access log not written (check Firestore rules for cmAccessLog).',e?.code||e);}return false;}
 }
@@ -5864,7 +5978,7 @@ function cmALSessions(events){
 }
 function cmALInRange(s,r){const d=dayjs(s.start).format('YYYY-MM-DD');return d>=r.from&&d<=r.to;}
 function cmALUnitLabel(s,long){if(s.role!=='tamu'&&!s.unit)return 'Tim CMO Pusat';if(s.unit==='EKSTERNAL')return s.instansi?`Eksternal · ${s.instansi}`:'Eksternal';const u=cmUnitByCode(s.unit);return u?(long?u.name:u.short):(s.unitName||s.unit||'-');}
-function cmALRoleLabel(r){return r==='superadmin'?'Superadmin':r==='cmo'?'CMO Pusat':r==='pmo'?'PMO Pusat':r==='pembaca'?'Pembaca':'Tamu';}
+function cmALRoleLabel(r){return r==='superadmin'?'Superadmin':r==='admin'?'Admin':r==='cmo'?'CMO Pusat':r==='pmo'?'PMO Pusat':r==='pembaca'?'Pembaca':'Tamu';}
 function cmALFiltered(sessions,r,guestOnly){
   return sessions.filter(s=>cmALInRange(s,r)&&(!guestOnly||s.role==='tamu')&&(!cmAL.unit||s.unit===cmAL.unit)&&(!cmAL.menu||s.menuCodes.includes(cmAL.menu)));
 }
@@ -5905,6 +6019,7 @@ const cmMd=s=>escapeHtml(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
 
 /* ---------- Panel Kelola Pengguna & Akses ---------- */
 function cmOpenAccessManager(tab){
+  if(cmIsDelegate()&&(!tab||tab==='users'))return cmOpenAddUser();
   if(!cmCanManageReferences())return cmDenyReference();
   if(tab)cmAL.tab=tab;
   let host=document.getElementById('cmAccessPanel');
@@ -5932,6 +6047,7 @@ function cmOpenAccessManager(tab){
 }
 function cmCloseAccessPanel(){cmAL.charts.forEach(c=>{try{c.destroy()}catch(e){}});cmAL.charts=[];document.getElementById('cmAccessPanel')?.remove();}
 function cmRenderApMenus(body){
+  if(!cmCanManageReferences())return false;
   const hg=cmMenuHidden('guest'),ha=cmMenuHidden('admin'),hv=cmMenuHidden('viewer'),hs=cmSaHidden();
   const row=t=>{const lock=t==='analytics';return `<tr><td><b>${escapeHtml(cmMenuLabel(t))}</b>${lock?` <small style="color:#8A94A6">(${uiText('always shown','selalu tampil')})</small>`:''}</td>
     <td style="text-align:center"><label class="cm-mn-sw"><input type="checkbox" data-mn="guest" value="${t}" ${!hg.has(t)?'checked':''} ${lock?'disabled':''}><span></span></label></td>
@@ -5943,6 +6059,7 @@ function cmRenderApMenus(body){
    <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px"><span id="cmMnMsg" style="font-size:12.5px;margin-right:auto"></span><button type="button" class="btn btn-outline btn-sm" id="cmMnSaLock" title="${uiText('Untick, in the Superadmin column, every menu hidden for another role','Matikan di kolom Superadmin semua menu yang disembunyikan untuk peran lain')}">🔒 ${uiText('Hide locked menus for me','Sembunyikan menu terkunci untuk saya')}</button><button type="button" class="btn btn-outline btn-sm" id="cmMnReset">${uiText('Show all','Tampilkan semua')}</button><button type="button" class="btn btn-sm cm-sr-btn-navy" id="cmMnSave">${uiText('Save','Simpan')}</button></div></div>`;
   const msg=(t,ok)=>{const m=body.querySelector('#cmMnMsg');m.style.color=ok?'#15784F':'#9E1811';m.textContent=t;};
   const save=async(hidden)=>{
+    if(!cmCanManageReferences())return cmDenyReference();
     const em=String(getCurrentUserEmail()||'').toLowerCase(),sa=Object.assign({},cmMenuCfg?.hiddenSa||{});if(em&&hidden.sa)sa[em]=hidden.sa;delete hidden.sa;
     const next={hidden,hiddenSa:sa,updatedAt:new Date().toISOString(),updatedBy:getCurrentUserEmail()||''};
     try{await window.fbSetDoc(window.fbDoc(window.fbDb,'cmPublicConfig','menus'),next);cmMenuCfg=next;try{localStorage.setItem('cm_menu_cfg_v1',JSON.stringify(next));}catch(e){}
@@ -5954,6 +6071,7 @@ function cmRenderApMenus(body){
   body.querySelector('#cmMnReset').onclick=()=>save({guest:[],admin:[],viewer:[],sa:[]});
 }
 function cmRenderApSvcDesc(body,draft){
+  if(!cmCanManageReferences())return false;
   const cur=(cmGateCfg&&cmGateCfg.svcDesc)||{};
   const dsc=(v,l)=>{const t=cur[v]&&String(cur[v][l]||'').trim();return t||cmSrSupportDescDefault(v,l);};
   let items=draft||cmSrSupportList().map(([v,i,e])=>({v,id:i,en:e,dId:dsc(v,'id'),dEn:dsc(v,'en')}));
@@ -5991,6 +6109,7 @@ function cmRenderApSvcDesc(body,draft){
   };
 }
 function cmRenderApGate(body){
+  if(!cmCanManageReferences())return false;
   const cur=cmGateTheme(),hasImg=!!cmGateCfg.image;
   body.innerHTML=`<div class="cm-ap-empty" style="text-align:left;align-items:stretch"><b>Tampilan kartu masuk (gerbang)</b><span>Pilih gaya panel kiri. Pilihan disimpan di server dan berlaku untuk semua pengunjung.</span>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:12px">${CM_GATE_THEMES.map(([k,n])=>`<label style="border:2px solid ${k===cur?'#12275A':'#E3E7EF'};border-radius:14px;padding:10px;cursor:pointer;display:block"><div style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="radio" name="cmGateT" value="${k}" ${k===cur?'checked':''}><b>${k.toUpperCase()} · ${n}</b></div><div class="cm-entry-shell cm-ap-prev" style="grid-template-columns:1fr;box-shadow:none;border:1px solid #E3E7EF;pointer-events:none">${cmEntrySideHtml(k)}</div></label>`).join('')}</div>
@@ -6014,9 +6133,10 @@ function cmAdminRows(){
   return team.sort((a,b)=>String(a.name).localeCompare(String(b.name)));
 }
 async function cmRenderAccessPanel(){
+  if(!cmCanManageReferences())return false;
   const host=document.getElementById('cmAccessPanel');if(!host)return;
   host.querySelectorAll('[data-ap-tab]').forEach(b=>{const on=b.dataset.apTab===cmAL.tab;b.classList.toggle('on',on);b.setAttribute('aria-selected',on?'true':'false');});
-  const team=cmAdminRows();host.querySelector('#cmApUserCnt').textContent=String(1+team.length+cmRoleAdminOverrides.length+cmRolePmo.length+cmRoleViewers.length);
+  const team=cmAdminRows();host.querySelector('#cmApUserCnt').textContent=String(1+team.length+cmRoleAdminOverrides.length+cmRolePmo.length+cmRoleViewers.length+cmDelegates.length);
   const body=host.querySelector('#cmApBody');
   cmAL.charts.forEach(c=>{try{c.destroy()}catch(e){}});cmAL.charts=[];
   if(cmAL.tab==='gate')return cmRenderApGate(body);
@@ -6053,6 +6173,7 @@ function cmApInlineEdit(tr,item,getList,setList,save,redraw,notePh){
   tr.querySelectorAll('input').forEach(i=>i.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();doSave();}else if(ev.key==='Escape'){ev.preventDefault();redraw();}}));
 }
 function cmRenderApUsers(body,team){
+  if(!cmCanManageReferences())return false;
   const lastSeen={};cmALSessions(cmAL.events).forEach(s=>{if(s.email&&(!lastSeen[s.email]||s.start>lastSeen[s.email]))lastSeen[s.email]=s.start;});
   const seen=emails=>{const t=emails.map(e=>lastSeen[e]).filter(Boolean).sort().pop();return t?dayjs(t).format('DD MMM YYYY HH.mm'):'<span class="cm-ap-mut">—</span>';};
   const supers=[...CM_SUPERADMIN_EMAILS];
@@ -6060,6 +6181,11 @@ function cmRenderApUsers(body,team){
   body.innerHTML=`<div class="cm-ap-users">
     <div class="cm-ap-sec"><h3><span class="cm-ap-role sa">SUPERADMIN</span> Akses penuh, termasuk data referensi dan panel ini</h3>
       <table class="cm-ap-table"><thead><tr><th>Nama</th><th>Email</th><th>Terakhir masuk</th></tr></thead><tbody><tr><td><b>Atitya Pritasari</b></td><td>${supers.map(escapeHtml).join('<br>')}</td><td>${seen(supers)}</td></tr></tbody></table></div>
+    <div class="cm-ap-sec" id="cmDelegation"><h3><span class="cm-ap-role cmo">ADMIN</span> CMO dan PMO Pusat · dapat menambah pengguna tanpa mengubah konfigurasi</h3>
+      <form class="cm-ap-add"><input type="email" required name="email" placeholder="Email Google" aria-label="Email Admin"><button class="btn btn-gold btn-sm">Tambah Admin</button></form>
+      <div class="cm-ap-note" role="status"></div>
+      ${cmDelegates.length?`<table class="cm-ap-table"><thead><tr><th>Email</th><th>Terakhir masuk</th><th style="width:150px"></th></tr></thead><tbody>${cmDelegates.map(email=>`<tr><td>${escapeHtml(email)}</td><td>${seen([email])}</td><td><button class="btn btn-outline btn-sm" data-revoke="${escapeHtml(email)}">Cabut Admin</button></td></tr>`).join('')}</tbody></table>`:''}
+    </div>
     <div class="cm-ap-sec"><h3><span class="cm-ap-role cmo">CMO PUSAT</span> Otomatis dari data Tim CM (email Kemenkeu/pribadi yang tercatat)</h3>
       <table class="cm-ap-table"><thead><tr><th>Nama</th><th>Jabatan</th><th>Email</th><th>Terakhir masuk</th></tr></thead><tbody>${team.length?team.map(t=>`<tr><td><b>${escapeHtml(t.name)}</b></td><td>${escapeHtml(t.jabatan||'-')}</td><td>${t.emails.map(escapeHtml).join('<br>')}</td><td>${seen(t.emails)}</td></tr>`).join(''):'<tr><td colspan="4" class="cm-ap-mut">Belum ada email anggota pada data Tim CM.</td></tr>'}</tbody></table>
       <p class="cm-ap-note">Untuk menambah atau menghapus anggota otomatis, ubah email di menu Tim CM.</p></div>
@@ -6077,6 +6203,7 @@ function cmRenderApUsers(body,team){
       <p class="cm-ap-note">Pembaca masuk lewat tombol login Google yang sama dengan CMO Pusat. Bila email juga tercantum sebagai CMO Pusat, peran CMO Pusat yang berlaku. Menu yang tampil untuk Pembaca diatur di tab Pengaturan Menu.</p>
       <p class="cm-ap-note">Akun Google lain yang tidak tercantum di sini otomatis masuk sebagai <b>Tamu (mode lihat)</b>.</p></div>
   </div>`;
+  cmBindMembership(body.querySelector('#cmDelegation'),true);
   const drawV=()=>{const adminSet=new Set([...teamEmails,...cmRoleAdminOverrides]);body.querySelector('#cmApViewerRows').innerHTML=cmRoleViewers.length?cmRoleViewers.map(v=>`<tr><td>${escapeHtml(v.email)}${adminSet.has(v.email)?' <span class="cm-ap-mut">(juga CMO Pusat — peran CMO yang berlaku)</span>':''}</td><td>${escapeHtml(v.note||'—')}</td><td>${seen([v.email])}</td><td style="white-space:nowrap;text-align:right"><button class="btn btn-outline btn-sm" data-ap-vedit="${escapeHtml(v.email)}">Edit</button> <button class="btn btn-danger btn-sm" data-ap-vdel="${escapeHtml(v.email)}">Hapus</button></td></tr>`).join(''):'<tr><td colspan="4" class="cm-ap-mut">Belum ada.</td></tr>';
     body.querySelectorAll('[data-ap-vedit]').forEach(b=>b.onclick=()=>{const it=cmRoleViewers.find(x=>x.email===b.dataset.apVedit);if(it)cmApInlineEdit(b.closest('tr'),it,()=>cmRoleViewers,l=>{cmRoleViewers=l;},saveV,drawV,'Tim / unit (mis. Tim DCS)');});
     body.querySelectorAll('[data-ap-vdel]').forEach(b=>b.onclick=async()=>{if(!confirm(`Hapus akses Pembaca untuk ${b.dataset.apVdel}?`))return;cmRoleViewers=cmRoleViewers.filter(x=>x.email!==b.dataset.apVdel);await saveV();drawV();});};
@@ -6104,7 +6231,7 @@ function cmApFilterBar(stats){
     <div class="cm-ap-chips">${chip('7','7 hari')}${chip('30','30 hari')}${chip('90','90 hari')}${chip('custom','Kustom')}</div>
     ${cmAL.period==='custom'?`<label class="cm-ap-sel"><small>Dari</small><input type="date" id="cmApFrom" value="${r.from}"></label><label class="cm-ap-sel"><small>Sampai</small><input type="date" id="cmApTo" value="${r.to}"></label>`:`<span class="cm-ap-range">${dayjs(r.from).format('DD MMM YYYY')} – ${dayjs(r.to).format('DD MMM YYYY')}</span>`}
     <label class="cm-ap-sel"><small>Unit</small><select id="cmApUnit">${units}</select></label>
-    ${stats?`<label class="cm-ap-sel"><small>Menu</small><select id="cmApMenu">${menus}</select></label>`:`<label class="cm-ap-sel"><small>Peran</small><select id="cmApRole"><option value="">Semua</option><option value="tamu" ${cmAL.role==='tamu'?'selected':''}>Tamu</option><option value="cmo" ${cmAL.role==='cmo'?'selected':''}>CMO Pusat</option><option value="pmo" ${cmAL.role==='pmo'?'selected':''}>PMO Pusat</option><option value="pembaca" ${cmAL.role==='pembaca'?'selected':''}>Pembaca</option><option value="superadmin" ${cmAL.role==='superadmin'?'selected':''}>Superadmin</option></select></label><input type="search" id="cmApQ" class="cm-ap-q" placeholder="Cari nama / email" value="${escapeHtml(cmAL.q)}">`}
+    ${stats?`<label class="cm-ap-sel"><small>Menu</small><select id="cmApMenu">${menus}</select></label>`:`<label class="cm-ap-sel"><small>Peran</small><select id="cmApRole"><option value="">Semua</option><option value="tamu" ${cmAL.role==='tamu'?'selected':''}>Tamu</option><option value="cmo" ${cmAL.role==='cmo'?'selected':''}>CMO Pusat</option><option value="pmo" ${cmAL.role==='pmo'?'selected':''}>PMO Pusat</option><option value="pembaca" ${cmAL.role==='pembaca'?'selected':''}>Pembaca</option><option value="admin" ${cmAL.role==='admin'?'selected':''}>Admin</option><option value="superadmin"  ${cmAL.role==='superadmin'?'selected':''}>Superadmin</option></select></label><input type="search" id="cmApQ" class="cm-ap-q" placeholder="Cari nama / email" value="${escapeHtml(cmAL.q)}">`}
     <button type="button" class="btn btn-outline btn-sm cm-ap-refresh" id="cmApRefresh" title="Muat ulang data">↻</button>
     ${stats?`<div class="cm-ap-exp"><button type="button" class="cm-ap-expbtn" id="cmApExpBtn" aria-haspopup="true" aria-expanded="false">⤓ Ekspor ▾</button>
       <div class="cm-ap-expmenu hidden" id="cmApExpMenu" role="menu">
@@ -6342,7 +6469,7 @@ async function firestoreGet(key) {
 async function firestoreSet(key, value, options={}) {
   if (!isLoggedIn() || !window.fbDb) return false;
   const protectedReferenceKey=key===CM_DASHBOARD_TITLE_KEY||String(key||'').startsWith('cm_reference_index_v2')||String(key||'').startsWith('cm_reference_doc_v2_');
-  if(options.allowRoleRegistry){
+  if(options.allowRoleRegistry||cmRegistryKeys.has(key)){
     if(!cmCanManageReferences())return false;
   }else if(protectedReferenceKey){
     if(!cmCanManageReferences())return false;
@@ -8787,8 +8914,9 @@ function cmDocNumFormat(type,no,date,stOverride){const st=stOverride||cmDocNumSt
 function cmDocNumNext(type){const st=cmDocNumState||cmDocNumDefault();return (Number(st.counters[cmDocNumKey(type)])||0)+1;}
 async function cmDocNumReserve(type,title){await cmDocNumLoad(true);const st=cmDocNumState,key=cmDocNumKey(type),no=(Number(st.counters[key])||0)+1;st.counters[key]=no;const num=cmDocNumFormat(type,no);st.log=(st.log||[]).concat([{no:num,type,title:String(title||'').slice(0,160),at:new Date().toISOString(),by:(typeof getCurrentUserEmail==='function'&&getCurrentUserEmail())||''}]).slice(-100);await cmDocNumSave();return num;}
 async function cmRenderApDocNum(body){
+  if(!cmCanManageReferences())return false;
  body.innerHTML=`<div class="center-loading">${uiText('Loading…','Memuat…')}</div>`;
- const st=await cmDocNumLoad(true),can=cmCanMutate(),y=dayjs().format('YYYY');
+ const st=await cmDocNumLoad(true),can=cmCanManageReferences(),y=dayjs().format('YYYY');
  const rows=CM_DOC_TYPES.map(([k])=>{const t=st.types[k];return `<tr data-dn="${k}"><td><input data-f="kode" value="${escapeHtml(t.kode)}" ${can?'':'disabled'} style="width:70px"></td><td><input data-f="label" value="${escapeHtml(t.label)}" ${can?'':'disabled'}></td><td><input data-f="format" value="${escapeHtml(t.format)}" ${can?'':'disabled'}></td><td class="n"><input data-f="last" type="number" min="0" step="1" value="${Number(st.counters[`${t.kode}|${y}`])||0}" ${can?'':'disabled'}></td><td class="ex" data-ex></td></tr>`;}).join('');
  body.innerHTML=`<div class="cm-ap-empty" style="text-align:left;align-items:stretch"><b>${uiText('Document numbering standard','Standar penomoran dokumen')}</b><span>${uiText('Each report type gets its own code. A number is issued when the Word/PDF is downloaded, counted per code per year (resets every 1 January). The number can also be typed manually in the report preview.','Setiap jenis laporan memiliki kode sendiri. Nomor diberikan saat Word/PDF diunduh, dihitung per kode per tahun (kembali ke 1 setiap 1 Januari). Nomor juga dapat diisi manual di jendela preview laporan.')}</span>
   <label style="display:flex;align-items:center;gap:8px;margin:10px 0 4px;font-weight:700;font-size:12.5px;text-transform:none;letter-spacing:0">${uiText('Unit code {UNIT}','Kode unit {UNIT}')} <input id="cmDnUnit" value="${escapeHtml(st.unit)}" style="width:120px;padding:5px 8px" ${can?'':'disabled'}></label>
@@ -8800,7 +8928,7 @@ async function cmRenderApDocNum(body){
  const preview=()=>{const d=read();body.querySelectorAll('[data-dn]').forEach(tr=>{const k=tr.dataset.dn;tr.querySelector('[data-ex]').textContent=cmDocNumFormat(k,(Number(d.counters[`${d.types[k].kode}|${y}`])||0)+1,null,d);});};
  body.querySelectorAll('input').forEach(i=>i.addEventListener('input',preview));preview();
  body.querySelector('#cmDnReset')?.addEventListener('click',()=>{body.querySelectorAll('[data-f="format"]').forEach(i=>i.value=CM_DOCNUM_FMT);preview();});
- body.querySelector('#cmDnSave')?.addEventListener('click',async()=>{if(!cmCanMutate())return cmDenyMutation();const d=read();if(Object.values(d.types).some(t=>!/\{NO(:\d+)?\}/.test(t.format))){const m=body.querySelector('#cmDnMsg');m.style.color='#9E1811';m.textContent=uiText('Each format must contain {NO}.','Setiap format wajib memuat {NO}.');return;}cmDocNumState=cmDocNumNorm(d);await cmDocNumSave();const m=body.querySelector('#cmDnMsg');m.style.color='#15784F';m.textContent=uiText('Saved.','Tersimpan.');});
+ body.querySelector('#cmDnSave')?.addEventListener('click',async()=>{if(!cmCanManageReferences())return cmDenyReference();const d=read();if(Object.values(d.types).some(t=>!/\{NO(:\d+)?\}/.test(t.format))){const m=body.querySelector('#cmDnMsg');m.style.color='#9E1811';m.textContent=uiText('Each format must contain {NO}.','Setiap format wajib memuat {NO}.');return;}cmDocNumState=cmDocNumNorm(d);await cmDocNumSave();const m=body.querySelector('#cmDnMsg');m.style.color='#15784F';m.textContent=uiText('Saved.','Tersimpan.');});
 }
 
 function cmRptPreviewModal(titleText,build,opts){
@@ -11306,7 +11434,7 @@ function cmRefNow(){return new Date().toISOString();}
 function cmRefWordCount(text){return String(text||'').trim()?String(text).trim().split(/\s+/).length:0;}
 function cmRefSourceLabel(d,c){return [d.title,`v${d.version||1}`,c?.locator||'',d.sourceUrl||''].filter(Boolean).join(' · ');}
 function cmRefDocKey(id,part){return `${CM_REF_DOC_PREFIX}${cmRefSafeId(id)}_p${part}`;}
-async function firestoreDeleteKey(key){if(!isLoggedIn()||!window.fbDb)return false;const protectedReferenceKey=String(key||'').startsWith('cm_reference_index_v2')||String(key||'').startsWith('cm_reference_doc_v2_');if(protectedReferenceKey&&!cmCanManageReferences())return false;if(!protectedReferenceKey&&!cmCanMutate())return false;try{await window.fbDeleteDoc(window.fbDoc(window.fbDb,'dashboard',key));return true;}catch(e){console.error('Firestore delete error:',key,e);return false;}}
+async function firestoreDeleteKey(key){if(!isLoggedIn()||!window.fbDb)return false;const protectedReferenceKey=cmRegistryKeys.has(key)||key===CM_DASHBOARD_TITLE_KEY||String(key||'').startsWith('cm_reference_index_v2')||String(key||'').startsWith('cm_reference_doc_v2_');if(protectedReferenceKey&&!cmCanManageReferences())return false;if(!protectedReferenceKey&&!cmCanMutate())return false;try{await window.fbDeleteDoc(window.fbDoc(window.fbDb,'dashboard',key));return true;}catch(e){console.error('Firestore delete error:',key,e);return false;}}
 async function cmRefLocalGet(key){try{return localStorage.getItem(key);}catch(e){return null;}}
 async function cmRefLocalSet(key,value){try{localStorage.setItem(key,value);return true;}catch(e){return false;}}
 async function cmRefLocalDelete(key){try{localStorage.removeItem(key);}catch(e){}}
@@ -18495,6 +18623,7 @@ async function cmCraModelLoad(){
 }
 setTimeout(cmCraModelLoad,0);
 async function cmCraModelSave(){
+  if(!cmCanManageReferences())return false;
  const next={...cmCraModelCurrent(),updatedAt:new Date().toISOString(),updatedBy:getCurrentUserEmail()||''};
  try{localStorage.setItem('cm_cra_model_v1',JSON.stringify(next));}catch(e){}
  try{await window.fbSetDoc(window.fbDoc(window.fbDb,'cmPublicConfig','craModel'),next);return true;}
@@ -18561,6 +18690,7 @@ async function cmCraDeleteGov(body,id){
  CM_CRA_GOV=CM_CRA_GOV.filter(x=>x.id!==id);const ok=await cmCraModelSave();cmRenderApRefs(body);if(ok)toast(uiText('Rule deleted.','Aturan dihapus.'),'success');
 }
 function cmRenderApRefs(body){
+  if(!cmCanManageReferences())return false;
  const v=cmAL.refView||'nomen',seg=[['nomen',uiText('Unit Nomenclature','Nomenklatur Unit')],['model',uiText('Role & Governance','Role & Governance')],['labels','🏷️ '+uiText('Labels & Titles','Label & Judul')]];
  body.innerHTML=`<div class="cm-refs-seg">${seg.map(([k,l])=>`<button type="button" data-ref-view="${k}" class="${k===v?'on':''}">${l}</button>`).join('')}</div><div id="cmRefsView"></div>`;
  body.querySelectorAll('[data-ref-view]').forEach(b=>b.onclick=()=>{cmAL.refView=b.dataset.refView;cmRenderApRefs(body);});
